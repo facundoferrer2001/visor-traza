@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.8.1';
+const VERSION = '0.8.2';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -401,6 +401,17 @@ function dibujarPerfil() {
   linea(c, tn, X, Y, '#8a5a2b', 2); linea(c, ci, X, Y, '#1f6fd1', 1.5, [5, 3]); linea(c, cd, X, Y, '#1d8a4e', 1.5, [2, 3]); linea(c, ras, X, Y, CARMIN, 2.5);
   O.elems.forEach(e => { if (e.prog < a || e.prog > b) return; c.fillStyle = colorElem(e); const z = evPerfil(O.ras, e.prog); c.fillRect(X(e.prog) - 3, Y(z) - 3, 6, 6); });
   O.pf.forEach(q => { if (q.prog < a || q.prog > b || Math.abs(q.off) > 60) return; c.fillStyle = '#d23b2a'; c.beginPath(); c.moveTo(X(q.prog), Y(q.Z) - 6); c.lineTo(X(q.prog) + 5.5, Y(q.Z) + 4); c.lineTo(X(q.prog) - 5.5, Y(q.Z) + 4); c.closePath(); c.fill(); c.fillText(q.id, X(q.prog) + 5, Y(q.Z) - 4); });
+  // pendiente de la rasante en cada tramo (entre vértices)
+  c.font = '600 11px system-ui'; c.textAlign = 'center';
+  for (let i = 0; i < O.ras.length - 1; i++) {
+    const [s1, z1] = O.ras[i], [s2, z2] = O.ras[i + 1], xa = Math.max(a, s1), xb = Math.min(b, s2);
+    if (xb - xa <= 0 || X(xb) - X(xa) < 58) continue;
+    const g = (z2 - z1) / (s2 - s1) * 100, xm = (xa + xb) / 2, ym = Y(evPerfil(O.ras, xm)) - 8;
+    const t = (g > 0 ? '+' : '') + g.toFixed(2) + ' %', w = c.measureText(t).width + 8;
+    c.fillStyle = 'rgba(255,255,255,.85)'; c.fillRect(X(xm) - w / 2, ym - 10, w, 14);
+    c.fillStyle = CARMIN; c.fillText(t, X(xm), ym + 1);
+  }
+  c.textAlign = 'start';
   c.strokeStyle = '#d23b2a'; c.lineWidth = 2; c.beginPath(); c.moveTo(X(s), 8); c.lineTo(X(s), H - 18); c.stroke();
   $('pVent').textContent = '±' + v + ' m';
 }
@@ -564,13 +575,21 @@ for (const id of ['fElems']) $(id).addEventListener('click', e => { const li = e
 {
   const cv = $('cvPerfil'); let d = null;
   cv.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
-  cv.addEventListener('pointerdown', e => { if (!ultimo) return; d = { x: e.clientX, s0: ultimo.s, w: cv.getBoundingClientRect().width - 46, raf: 0 }; cv.setPointerCapture(e.pointerId); });
+  const P = new Map(); let pinch = null;
+  const dist = () => { const [p1, p2] = [...P.values()]; return Math.abs(p1.x - p2.x) || 1; };
+  cv.addEventListener('pointerdown', e => {
+    if (!ultimo) return; P.set(e.pointerId, { x: e.clientX }); cv.setPointerCapture(e.pointerId);
+    if (P.size === 2) { if (d?.s != null) simular(posDesdeProg(d.s, 0), 'perfil en'); d = null; pinch = { d0: dist(), v0: estado.ventana }; return; }
+    d = { x: e.clientX, s0: ultimo.s, w: cv.getBoundingClientRect().width - 46, raf: 0 };
+  });
   cv.addEventListener('pointermove', e => {
+    if (P.has(e.pointerId)) P.get(e.pointerId).x = e.clientX;
+    if (pinch && P.size === 2) { estado.ventana = Math.round(Math.max(50, Math.min(4000, pinch.v0 * pinch.d0 / dist()))); dibujarPerfil(); return; }
     if (!d) return; const ds = -(e.clientX - d.x) * (2 * estado.ventana) / d.w;
     const s = Math.max(O.staIni, Math.min(O.staFin, d.s0 + ds)); d.s = s;
     if (!d.raf) d.raf = requestAnimationFrame(() => { d && (d.raf = 0); if (d?.s != null) simular(posDesdeProg(d.s, 0), 'perfil en'); });
   });
-  const fin = () => { if (d?.s != null) simular(posDesdeProg(Math.round(d.s * 10) / 10, 0), 'perfil en'); d = null; };
+  const fin = e => { P.delete(e.pointerId); if (P.size < 2) pinch = null; if (d?.s != null) simular(posDesdeProg(Math.round(d.s * 10) / 10, 0), 'perfil en'); d = null; };
   cv.addEventListener('pointerup', fin); cv.addEventListener('pointercancel', fin);
 }
 $('pMenos').addEventListener('click', () => { estado.ventana = Math.max(50, estado.ventana / 2); dibujarPerfil(); });
