@@ -179,8 +179,7 @@ function renderClima() {
     <div class="pron">${fut.map(({ t, i }) => `<div><b>${esc(t === h ? 'Hoy' : dia(t))}</b><span>${esc(WMO[D.weather_code[i]] || '')}</span><span>${Math.round(D.temperature_2m_min[i])}° / ${Math.round(D.temperature_2m_max[i])}°</span><span class="mm">${(D.precipitation_sum[i] ?? 0).toFixed(1)} mm · ${D.precipitation_probability_max[i] ?? 0}%</span></div>`).join('')}</div>
     <h4>Lluvia de los últimos 30 días</h4>
     <div class="barras">${pas.map(x => { const v = x.man ?? x.mm; return `<div class="b${x.man != null ? ' man' : ''}" title="${esc(fFecha(x.t))}: ${v.toFixed(1)} mm"><i style="height:${Math.max(v > 0 ? 3 : 0, v / max * 100)}%"></i></div>`; }).join('')}</div>
-    <p class="nota">Últimos 7 días: <b>${tot(7).toFixed(1)} mm</b> · 30 días: <b>${tot(30).toFixed(1)} mm</b>. Estimación satelital y de modelos (Open-Meteo). Las barras oscuras son registros de tu pluviómetro.</p>
-    <ul class="lista chica">${pas.filter(x => (x.man ?? x.mm) >= 1).reverse().slice(0, 8).map(x => `<li><span class="d">${esc(fFecha(x.t))}</span><span class="t">${(x.man ?? x.mm).toFixed(1)} mm ${x.man != null ? '(pluviómetro)' : '(estimado)'}</span></li>`).join('') || '<li><span class="t">Sin lluvias de 1 mm o más en 30 días.</span></li>'}</ul>`;
+    <p class="nota">Últimos 7 días: <b>${tot(7).toFixed(1)} mm</b> · 30 días: <b>${tot(30).toFixed(1)} mm</b>. Estimación satelital y de modelos (Open-Meteo). Las barras oscuras son registros de tu pluviómetro.</p>`;
 }
 async function guardarLluvia(ev) {
   ev.preventDefault(); const f = $('plFecha').value, mm = parseFloat($('plMm').value.replace(',', '.'));
