@@ -11,7 +11,7 @@ const HOJAS = {
   Observaciones: ['id', 'fecha', 'tipo', 'progresiva', 'lado', 'dist. eje (m)', 'descripción', 'latitud', 'longitud', 'precisión GPS (m)', 'fotos', 'creado', 'actualizado', 'cargado por', 'datos app'],
   Lluvias: ['fecha', 'mm', 'origen', 'actualizado', 'cargado por', 'datos app'],
   Partes: ['id', 'fecha', 'frente', 'condición', 'clima', 'lluvia (mm)', 'horas perdidas', 'personal (cant.)', 'horas hombre', 'equipos (cant.)', 'horas equipo', 'tareas', 'novedades', 'fotos', 'estado', 'cargado por', 'actualizado', 'datos app'],
-  Partes_Tareas: ['parte', 'fecha', 'frente', 'tarea', 'prog. desde', 'prog. hasta', 'lado', 'cantidad', 'unidad', 'observación'],
+  Partes_Tareas: ['parte', 'fecha', 'frente', 'tarea', 'prog. desde', 'prog. hasta', 'lado', 'cantidad', 'unidad', 'observación', 'ítem'],
   Partes_Personal: ['parte', 'fecha', 'frente', 'persona', 'función', 'empresa', 'horas'],
   Partes_Equipos: ['parte', 'fecha', 'frente', 'equipo', 'descripción', 'horas', 'estado'],
   Frentes: ['id', 'nombre', 'prog. desde', 'prog. hasta', 'responsable', 'activo', 'actualizado', 'cargado por', 'datos app'],
@@ -20,7 +20,7 @@ const HOJAS = {
 };
 
 function doGet() {
-  return json({ ok: true, app: 'visor-traza', version: 3 });
+  return json({ ok: true, app: 'visor-traza', version: 4 });
 }
 
 function doPost(e) {
@@ -109,7 +109,7 @@ function guardarParte(ss, req) {
   upsert(ss, 'Partes', req.id, [req.id, p.fecha, fr, p.cond || '', p.climaTxt || '', p.lluvia ?? '', p.hPerdidas || '', pers.length, hh, eqs.length, he,
     tar.map(t => `${t.desc} ${progresiva(t.desde)}${t.hasta != null ? ' a ' + progresiva(t.hasta) : ''} ${t.cant ?? ''} ${t.unidad || ''}`.trim()).join('\n'),
     p.novedades || '', (req.data.fotosUrl || []).join('\n'), p.cerrado ? 'cerrado' : 'borrador', a, new Date(), JSON.stringify(p)]);
-  reemplazar(ss, 'Partes_Tareas', req.id, tar.map(t => [req.id, p.fecha, fr, t.desc || '', progresiva(t.desde), progresiva(t.hasta), t.lado || '', t.cant ?? '', t.unidad || '', t.obs || '']));
+  reemplazar(ss, 'Partes_Tareas', req.id, tar.map(t => [req.id, p.fecha, fr, t.desc || '', progresiva(t.desde), progresiva(t.hasta), t.lado || '', t.cant ?? '', t.unidad || '', t.obs || '', t.item || '']));
   reemplazar(ss, 'Partes_Personal', req.id, pers.map(x => [req.id, p.fecha, fr, x.nombre || '', x.funcion || '', x.empresa || '', x.horas ?? '']));
   reemplazar(ss, 'Partes_Equipos', req.id, eqs.map(x => [req.id, p.fecha, fr, x.interno || '', x.desc || '', x.horas ?? '', x.estado || '']));
 }

@@ -60,7 +60,7 @@
     <p class="nota">Mirando hacia progresivas crecientes: izquierda a la izquierda. Terreno natural (marrón) y TOP de proyecto (negro). Punto rojo: tu posición.</p>
   </div>
   <div class="tab" id="t-registro" hidden>
-    <h3>Avance</h3>
+    <h3 class="conbtn">Avance <button id="btnAvance" type="button">Cómputo y avance</button></h3>
     <div id="rgAvance"></div>
     <h3>Observaciones</h3>
     <ul class="lista" id="rgObs"></ul>
@@ -74,6 +74,7 @@
   </div>
   <div class="tab" id="t-partes" hidden>
     <div class="botones"><button id="ptNuevo" class="ancho" type="button">Nuevo parte</button><button id="ptCat" class="ancho sec" type="button">Frentes, personal y equipos</button></div>
+    <button id="btnAvance2" class="ancho sec" type="button">Cómputo y avance de la obra</button>
     <ul class="lista" id="ptLista"></ul>
   </div>
   <div class="tab" id="t-elem" hidden>
@@ -106,6 +107,9 @@
       <div class="botones"><button id="btnSync" class="ancho" type="button">Sincronizar ahora</button><a id="syncCarpeta" class="ancho sec" href="https://drive.google.com" target="_blank" rel="noopener">Abrir carpeta</a></div>
       <button id="btnDesconectar" class="ancho sec" type="button">Desconectar</button>
     </div>
+    <h3>Precios del cómputo</h3>
+    <p class="nota">Se cargan solo en este teléfono y no se comparten con el equipo.</p>
+    <label class="ancho file sec">Cargar archivo de precios<input type="file" id="filePrecios"></label>
     <h3>Respaldo</h3>
     <p class="nota" id="respEstado"></p>
     <button id="btnExport" class="ancho">Exportar respaldo</button>
@@ -210,6 +214,16 @@
   </div>
 </div>
 
+<div id="mAvance" class="modal" hidden>
+  <div class="caja grande">
+    <h2>Cómputo y avance</h2>
+    <p class="sub">Ejecutado según los partes diarios y los elementos terminados, comparado con la proyección a ejecutar.</p>
+    <div id="avCab"></div>
+    <div id="avItems"></div>
+    <button id="avCerrar" class="ancho sec" type="button">Cerrar</button>
+  </div>
+</div>
+
 <div id="mNombre" class="modal" hidden>
   <form class="caja" id="formNombre">
     <h2>¿Quién sos?</h2>
@@ -225,5 +239,6 @@
 <script src="app.js"></script>
 <script src="registro.js"></script>
 <script src="partes.js"></script>
+<script src="computo.js"></script>
 </body>
 </html>

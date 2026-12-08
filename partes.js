@@ -124,14 +124,16 @@ function leerChecks(cont, lista, clase) {
 function renderTareas() {
   const hist = [...new Set(Object.values(PARTES).flatMap(p => (p.tareas || []).map(t => t.desc)).filter(Boolean))].slice(0, 60);
   $('ptTareasDL').innerHTML = hist.map(t => `<option value="${esc(t)}">`).join('');
+  const its = V.computo?.items() || [];
   $('ptTareas').innerHTML = P.tareas.map((t, i) => `<div class="tarea" data-i="${i}">
+    ${its.length ? `<select data-f="item" aria-label="Ítem del cómputo"><option value="">Ítem del cómputo (opcional)</option>${its.map(it => `<option value="${it.n}" ${+t.item === it.n ? 'selected' : ''}>${it.n}. ${esc(V.computo.corto(it.desc))} (${esc(it.un)})</option>`).join('')}</select>` : ''}
     <input data-f="desc" list="ptTareasDL" value="${esc(t.desc || '')}" placeholder="Tarea (ej.: Terraplén, Alcantarilla N° 12)">
     <div class="g4"><input data-f="desde" inputmode="decimal" value="${esc(fp(t.desde))}" placeholder="Desde"><input data-f="hasta" inputmode="decimal" value="${esc(fp(t.hasta))}" placeholder="Hasta"><select data-f="lado">${['Ambos', 'Izq', 'Der', 'Eje'].map(o => `<option ${t.lado === o ? 'selected' : ''}>${o}</option>`).join('')}</select><button type="button" class="aqui" title="Usar mi progresiva">aquí</button></div>
-    <div class="g4"><input data-f="cant" inputmode="decimal" value="${esc(t.cant ?? '')}" placeholder="Cantidad"><input data-f="unidad" list="ptUniDL" value="${esc(t.unidad || '')}" placeholder="Unidad"><input data-f="obs" value="${esc(t.obs || '')}" placeholder="Obs."><button type="button" class="quitar" aria-label="Quitar tarea">×</button></div></div>`).join('') || '<p class="nota">Sin tareas cargadas.</p>';
+    <div class="g4"><input data-f="cant" inputmode="decimal" value="${esc(t.cant ?? '')}" placeholder="Cantidad" ${t.auto ? 'data-auto="1"' : ''}><input data-f="unidad" list="ptUniDL" value="${esc(t.unidad || '')}" placeholder="Unidad"><input data-f="obs" value="${esc(t.obs || '')}" placeholder="Obs."><button type="button" class="quitar" aria-label="Quitar tarea">×</button></div></div>`).join('') || '<p class="nota">Sin tareas cargadas.</p>';
   $('ptUniDL').innerHTML = UNIDADES.map(u => `<option value="${u}">`).join('');
 }
 function leerTareas() {
-  return [...$('ptTareas').querySelectorAll('.tarea')].map(d => { const g = f => d.querySelector(`[data-f=${f}]`).value.trim(); return { desc: g('desc'), desde: parseProg(g('desde')), hasta: parseProg(g('hasta')), lado: g('lado'), cant: num(g('cant')), unidad: g('unidad'), obs: g('obs') }; }).filter(t => t.desc || t.cant != null);
+  return [...$('ptTareas').querySelectorAll('.tarea')].map(d => { const g = f => d.querySelector(`[data-f=${f}]`).value.trim(); const it = d.querySelector('[data-f=item]'); return { item: it && it.value ? +it.value : null, desc: g('desc'), desde: parseProg(g('desde')), hasta: parseProg(g('hasta')), lado: g('lado'), cant: num(g('cant')), auto: !!d.querySelector('[data-f=cant]').dataset.auto, unidad: g('unidad'), obs: g('obs') }; }).filter(t => t.desc || t.cant != null || t.item);
 }
 function leerForm() {
   P.fecha = $('ptFecha').value || R().hoy(); P.frente = $('ptFrente').value; P.frenteNombre = P.frente ? (CAT[P.frente]?.nombre || P.frenteNombre) : '';
@@ -169,7 +171,7 @@ function resumen(p) {
   L.push(`Condición: ${p.cond}${p.lluvia != null ? ` · lluvia ${p.lluvia} mm` : ''}${p.hPerdidas ? ` · ${p.hPerdidas} h perdidas` : ''}`);
   L.push(`Personal: ${p.personal.length} (${hh} h)`);
   if (p.equipos.length) L.push(`Equipos: ${p.equipos.map(e => `${e.interno}${e.horas ? ' ' + e.horas + ' h' : ''}${e.estado !== 'Operativo' ? ' (' + e.estado.toLowerCase() + ')' : ''}`).join(', ')}`);
-  if (p.tareas.length) { L.push('', '*Tareas*'); p.tareas.forEach(t => L.push(`• ${t.desc}${t.desde != null ? ' ' + fp(t.desde) + (t.hasta != null ? ' a ' + fp(t.hasta) : '') : ''}${t.lado && t.lado !== 'Ambos' ? ' ' + t.lado.toLowerCase() : ''}${t.cant != null ? ': ' + t.cant + ' ' + (t.unidad || '') : ''}${t.obs ? ' (' + t.obs + ')' : ''}`)); }
+  if (p.tareas.length) { L.push('', '*Tareas*'); p.tareas.forEach(t => L.push(`• ${t.item ? '(ít. ' + t.item + ') ' : ''}${t.desc}${t.desde != null ? ' ' + fp(t.desde) + (t.hasta != null ? ' a ' + fp(t.hasta) : '') : ''}${t.lado && t.lado !== 'Ambos' ? ' ' + t.lado.toLowerCase() : ''}${t.cant != null ? ': ' + t.cant + ' ' + (t.unidad || '') : ''}${t.obs ? ' (' + t.obs + ')' : ''}`)); }
   if (p.novedades) L.push('', '*Novedades*', p.novedades);
   L.push('', `Cargó: ${p.autor || R().usuario || ''}`);
   return L.join('\n');
@@ -183,6 +185,7 @@ function aquiProg(btn) {
   const u = V.ultimo; if (!u) return; const d = btn.closest('.tarea');
   const a = d.querySelector('[data-f=desde]'), b = d.querySelector('[data-f=hasta]');
   if (!a.value) a.value = fp(Math.round(u.s)); else b.value = fp(Math.round(u.s));
+  recalcular(d);
 }
 
 /* ---------- eventos ---------- */
@@ -203,6 +206,16 @@ $('ptEq').addEventListener('change', e => { if (e.target.matches('input[type=che
 $('ptTodosPers').addEventListener('click', () => { $('ptPers').querySelectorAll('input[type=checkbox]').forEach(c => { if (!c.checked) { c.checked = true; const h = $('ptPers').querySelector(`input[data-h="${CSS.escape(c.dataset.id)}"]`); if (!h.value) h.value = 9; } }); P.personal = leerChecks($('ptPers'), P.personal, 'pers'); renderPers(); });
 $('ptAddTarea').addEventListener('click', () => { P.tareas = leerTareas(); P.tareas.push({ desc: '', lado: 'Ambos' }); renderTareas(); $('ptTareas').lastElementChild?.querySelector('input')?.focus(); });
 $('ptTareas').addEventListener('click', e => { if (e.target.classList.contains('quitar')) { e.target.closest('.tarea').remove(); P.tareas = leerTareas(); } else if (e.target.classList.contains('aqui')) aquiProg(e.target); });
+function recalcular(d) {
+  const sel = d.querySelector('[data-f=item]'); if (!sel || !sel.value) return;
+  const it = V.computo.item(sel.value), q = d.querySelector('[data-f=cant]'), g = f => d.querySelector(`[data-f=${f}]`);
+  if (!g('desc').value) g('desc').value = V.computo.corto(it.desc);
+  g('unidad').value = it.un;
+  const v = V.computo.auto(it.n, parseProg(g('desde').value), parseProg(g('hasta').value));
+  if (v != null && (q.value === '' || q.dataset.auto)) { q.value = (Math.round(v * (it.un === 'Ha' ? 100 : 10)) / (it.un === 'Ha' ? 100 : 10)).toString(); q.dataset.auto = '1'; }
+}
+$('ptTareas').addEventListener('change', e => { const f = e.target.dataset.f, d = e.target.closest('.tarea'); if (!d) return; if (f === 'cant') delete e.target.dataset.auto; if (['item', 'desde', 'hasta'].includes(f)) recalcular(d); });
+$('ptTareas').addEventListener('input', e => { if (e.target.dataset.f === 'cant') delete e.target.dataset.auto; });
 $('ptFile').addEventListener('change', async e => { const ids = await R().guardarFotos(e.target.files); pFotos.push(...ids); R().pintarFotos($('ptFotos'), pFotos, quitarFoto); e.target.value = ''; });
 $('ptGuardar').addEventListener('click', () => guardarParte(false));
 $('ptCerrarParte').addEventListener('click', () => guardarParte(true));

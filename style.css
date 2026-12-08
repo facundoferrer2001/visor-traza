@@ -110,3 +110,8 @@ a.ancho{text-decoration:none}
 .linkbtn{color:var(--azul);margin-top:8px;min-height:40px;font-size:15px}
 li.inactivo{opacity:.55}
 [hidden]{display:none!important}
+
+.kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}.kpi div{background:#f3f6f8;border-radius:10px;padding:8px;display:flex;flex-direction:column}.kpi b{font-size:clamp(15px,4.6vw,20px);font-variant-numeric:tabular-nums}
+.avi{padding:8px 0;border-bottom:1px solid var(--line)}.avi .avn span{font-size:14px}
+.curva{width:100%;height:auto;display:block}
+.tarea select[data-f=item]{font-size:15px}
