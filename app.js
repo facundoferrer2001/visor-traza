@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.7.8';
+const VERSION = '0.7.9';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -245,7 +245,6 @@ function datosElem(e) {
     d.push(['Estructura', e.estado === 'Existente' ? 'Existente' : caño ? e.sec : secAlc(e)]);
     if (!caño && e.L) d.push(['Sección', `${e.cant > 1 ? e.cant + ' × ' : ''}${f2(e.L)} × ${f2(e.H)} m`]); else if (e.cant > 1) d.push(['Cantidad', e.cant + ' bocas']);
     d.push(['Largo', e.lon != null ? e.lon + ' m' : '—']);
-    if (e.tipo === 'Transversal') d.push(['Desde el eje', `izq. ${e.ji ?? '—'} m · der. ${e.jd ?? '—'} m`]);
     if (e.ci != null) d.push(['Cota fondo entrada', m(e.ci)]);
     if (e.ce != null) d.push(['Cota fondo salida', m(e.ce)]);
     if (e.pend != null) d.push(['Pendiente', f2(e.pend * 100) + ' %']);
