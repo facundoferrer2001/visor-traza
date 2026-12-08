@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.7.7';
+const VERSION = '0.7.8';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -250,7 +250,6 @@ function datosElem(e) {
     if (e.ce != null) d.push(['Cota fondo salida', m(e.ce)]);
     if (e.pend != null) d.push(['Pendiente', f2(e.pend * 100) + ' %']);
     if (e.prot) d.push(['Protección', `gaviones ${e.prot.gav?.vol ?? '—'} m³ · colchoneta ${e.prot.col?.sup ?? '—'} m²`]);
-    if (e.etapa) d.push(['Etapa', e.etapa.replace(/^RP S-280 /, '')]);
     return d;
   }
   if (e.k === 'sal') return [['Altura', f2(e.H) + ' m'], ['Ubicación', 'cuneta derecha'], ['Gaviones', (e.gav?.vol ?? '—') + ' m³'], ['Colchoneta', (e.col?.sup ?? '—') + ' m²']];
