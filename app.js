@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.7.3';
+const VERSION = '0.7.4';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -324,7 +324,7 @@ function dibujarElem(e) {
 }
 function refrescarElems() { if (!O) return; O.elems.forEach(dibujarElem); armarListaElems(); const p = estado.sim ?? estado.gps?.p; if (p) render(p); }
 function setSeguir(v) { estado.seguir = v; $('btnGps').classList.toggle('on', v); }
-function simular(p, txt) { estado.sim = p; setSeguir(false); $('modo').hidden = false; $('modoTxt').textContent = txt + ' ' + fprog(p.s); render(p); }
+function simular(p, txt) { estado.sim = p; setSeguir(false); $('modoTxt').textContent = txt + ' ' + fprog(p.s); render(p); }
 function volverGps() { estado.sim = null; $('modo').hidden = true; setSeguir(true); if (estado.gps) render(estado.gps.p); }
 
 /* ---------- GPS ---------- */
@@ -412,7 +412,7 @@ function buscar(q) {
   if (q.startsWith('salto')) { const sigue = O.elems.filter(e => e.k === 'sal').find(e => e.prog > (ultimo?.s ?? -1e9) + 1) || O.elems.find(e => e.k === 'sal'); if (sigue) return irA(sigue.prog, offElem(sigue), 'salto'); }
   const p = O.pf.find(x => x.id.toLowerCase() === q); if (p) return irA(p.prog, p.off, p.id);
   if ((m = q.match(/^-?\d+(?:[.,]\d+)?$/))) return irA(+q.replace(',', '.'), 0, 'progresiva');
-  $('modo').hidden = false; $('modoTxt').textContent = 'sin resultados para "' + q + '"';
+  window.__visor.reg?.avisar('Sin resultados para "' + q + '"');
 }
 /* centra un punto en la parte del mapa que no tapan la barra superior ni la ficha */
 function centrar(ll, z = map.getZoom()) {
