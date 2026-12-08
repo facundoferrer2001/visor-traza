@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -43,7 +43,7 @@ async function iniciar() {
   if (!txt) {
     try { const r = await fetch('data/obra.json', { cache: 'no-cache' }); if (r.ok) txt = await r.text(); } catch {}
   }
-  if (!txt) { $('cargaMsg').textContent = 'Todavía no hay datos de obra en este teléfono. Elegí el archivo obra.json (desde Archivos, iCloud o AirDrop). Queda guardado y funciona sin señal.'; $('cargaFile').hidden = false; return; }
+  if (!txt) { $('cargaMsg').textContent = 'Todavía no hay datos de obra en este teléfono. Quedan guardados y funcionan sin señal.'; $('cargaFile').hidden = false; return; }
   try { usarObra(JSON.parse(txt)); $('carga').hidden = true; } catch (e) { $('cargaMsg').textContent = 'El archivo de datos no es válido: ' + e.message; $('cargaFile').hidden = false; }
 }
 async function leerArchivo(ev) {

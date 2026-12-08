@@ -39,7 +39,11 @@ async function guardarFotos(files) {
 }
 async function urlFoto(id) {
   if (urls.has(id)) return urls.get(id);
-  const b = await V.dbGet('fotos', id); if (!b) return null;
+  let b = await V.dbGet('fotos', id);
+  if (!b) {
+    const url = await V.dbGet('kv', 'gasUrl'); if (!url || navigator.onLine === false) return null;
+    try { const j = await post(url, { tipo: 'foto-get', obra: V.O?.nombre, id }); b = await (await fetch('data:image/jpeg;base64,' + j.b64)).blob(); await V.dbPut('fotos', id, b); } catch { return null; }
+  }
   const u = URL.createObjectURL(b); urls.set(id, u); return u;
 }
 async function pintarFotos(cont, ids, onBorrar) {
@@ -69,7 +73,7 @@ function abrirElem(e) {
   const pro = e.prot ? 'pro-' + e.prot.prog : null;
   $('meProt').hidden = !pro;
   if (pro) marcarEstado('meEstPro', EST[pro]?.st || 'pend');
-  $('meHist').innerHTML = (r.hist || []).slice(-6).reverse().map(h => `<li>${esc(fFecha(h.fecha))} · ${esc(V.ESTADO[h.st][0])}</li>`).join('');
+  $('meHist').innerHTML = (r.hist || []).slice(-6).reverse().map(h => `<li>${esc(fFecha(h.fecha))} · ${esc(V.ESTADO[h.st][0])}${h.autor ? ' · ' + esc(h.autor) : ''}</li>`).join('');
   $('mElem').hidden = false;
 }
 function quitarFotoElem(id) { fotosElem = fotosElem.filter(x => x !== id); pintarFotos($('meFotos'), fotosElem, quitarFotoElem); }
@@ -77,13 +81,14 @@ function marcarEstado(grp, st) { document.querySelectorAll(`#${grp} button`).for
 const leerEstado = grp => document.querySelector(`#${grp} button.act`)?.dataset.st || 'pend';
 async function guardarElem() {
   const e = elemActual; if (!e) return;
+  if (!(await pedirNombre())) return;
   const id = V.eid(e), prev = EST[id] || {}, st = leerEstado('meEst'), fecha = $('meFecha').value || hoy();
-  const hist = [...(prev.hist || [])]; if (st !== (prev.st || 'pend') || fecha !== prev.fecha) hist.push({ st, fecha, t: Date.now() });
-  const rec = { st, fecha, nota: $('meNota').value.trim(), fotos: fotosElem, hist, t: Date.now(), prog: e.prog, tipo: e.k };
+  const hist = [...(prev.hist || [])]; if (st !== (prev.st || 'pend') || fecha !== prev.fecha) hist.push({ st, fecha, t: Date.now(), autor: USUARIO });
+  const rec = { st, fecha, nota: $('meNota').value.trim(), fotos: fotosElem, hist, t: Date.now(), prog: e.prog, tipo: e.k, autor: USUARIO };
   await kPut('estado', id, rec); EST[id] = rec;
   if (e.prot) {
     const pid = 'pro-' + e.prot.prog, pst = leerEstado('meEstPro'), pp = EST[pid] || {};
-    if (pst !== (pp.st || 'pend')) { const pr = { ...pp, st: pst, fecha, hist: [...(pp.hist || []), { st: pst, fecha, t: Date.now() }], t: Date.now(), prog: e.prot.prog, tipo: 'pro' }; await kPut('estado', pid, pr); EST[pid] = pr; }
+    if (pst !== (pp.st || 'pend')) { const pr = { ...pp, autor: USUARIO, st: pst, fecha, hist: [...(pp.hist || []), { st: pst, fecha, t: Date.now() }], t: Date.now(), prog: e.prot.prog, tipo: 'pro' }; await kPut('estado', pid, pr); EST[pid] = pr; }
   }
   (prev.fotos || []).filter(f => !fotosElem.includes(f)).forEach(f => V.dbDel('fotos', f));
   $('mElem').hidden = true; V.refrescarElems(); renderRegistro(); avisar('Guardado'); sincronizar();
@@ -103,7 +108,7 @@ function txtPos(p) { if (!p) return 'Sin ubicación'; const lado = Math.abs(p.of
 function abrirObs(o) {
   obsActual = o || { id: nuevoId('obs'), t: Date.now(), fecha: hoy(), pos: posActual(), cat: 'Avance', texto: '', fotos: [] };
   $('moTit').textContent = o ? 'Observación' : 'Nueva observación';
-  $('moPos').textContent = txtPos(obsActual.pos);
+  $('moPos').textContent = txtPos(obsActual.pos) + (obsActual.autor ? ' · cargó ' + obsActual.autor : '');
   $('moFecha').value = obsActual.fecha; $('moCat').value = obsActual.cat; $('moTxt').value = obsActual.texto;
   fotosObs = [...obsActual.fotos]; fotosNuevasObs = [];
   pintarFotos($('moFotos'), fotosObs, quitarFotoObs);
@@ -114,6 +119,8 @@ async function guardarObs() {
   const o = obsActual; const prevFotos = OBS.find(x => x.id === o.id)?.fotos || [];
   Object.assign(o, { fecha: $('moFecha').value || hoy(), cat: $('moCat').value, texto: $('moTxt').value.trim(), fotos: fotosObs, tMod: Date.now() });
   if (!o.texto && !o.fotos.length) { avisar('Escribí algo o agregá una foto'); return; }
+  if (!(await pedirNombre())) return;
+  if (!o.autor) o.autor = USUARIO;
   await kPut('obs', o.id, o);
   OBS = OBS.filter(x => x.id !== o.id); OBS.push(o); OBS.sort((a, b) => b.t - a.t);
   prevFotos.filter(f => !fotosObs.includes(f)).forEach(f => V.dbDel('fotos', f));
@@ -169,7 +176,7 @@ function renderClima() {
 }
 async function guardarLluvia(ev) {
   ev.preventDefault(); const f = $('plFecha').value, mm = parseFloat($('plMm').value.replace(',', '.'));
-  if (!f || isNaN(mm)) return; LLU[f] = { mm, t: Date.now() }; await kPut('lluvia', f, LLU[f]);
+  if (!f || isNaN(mm)) return; if (!(await pedirNombre())) return; LLU[f] = { mm, t: Date.now(), autor: USUARIO }; await kPut('lluvia', f, LLU[f]);
   $('plMm').value = ''; renderClima(); avisar('Lluvia registrada'); sincronizar();
 }
 
@@ -192,7 +199,7 @@ async function renderRegistro() {
   const L_ = $('rgObs');
   if (!OBS.length) { L_.innerHTML = '<li><span class="t">Todavía no hay observaciones. Tocá + arriba para registrar la primera.</span></li>'; }
   else {
-    L_.innerHTML = OBS.slice(0, 60).map(o => `<li class="click" data-obs="${esc(o.id)}"><span class="mini" data-foto="${esc(o.fotos[0] || '')}"></span><span class="t"><b>${esc(o.cat)}</b> · ${esc(fFecha(o.fecha))}${o.pos ? ' · ' + esc(V.fprog(o.pos.s)) : ''}<br>${esc(o.texto.slice(0, 140))}${o.fotos.length ? ` <span class="nota">(${o.fotos.length} foto${o.fotos.length > 1 ? 's' : ''})</span>` : ''}</span></li>`).join('');
+    L_.innerHTML = OBS.slice(0, 60).map(o => `<li class="click" data-obs="${esc(o.id)}"><span class="mini" data-foto="${esc(o.fotos[0] || '')}"></span><span class="t"><b>${esc(o.cat)}</b> · ${esc(fFecha(o.fecha))}${o.pos ? ' · ' + esc(V.fprog(o.pos.s)) : ''}${o.autor ? ' · ' + esc(o.autor) : ''}<br>${esc(o.texto.slice(0, 140))}${o.fotos.length ? ` <span class="nota">(${o.fotos.length} foto${o.fotos.length > 1 ? 's' : ''})</span>` : ''}</span></li>`).join('');
     for (const sp of L_.querySelectorAll('.mini[data-foto]')) { const id = sp.dataset.foto; if (id) { const u = await urlFoto(id); if (u) sp.style.backgroundImage = `url(${u})`; } }
   }
   renderClima();
@@ -265,19 +272,81 @@ async function sincronizar(manual) {
         fotosUrl.push(FS[f]);
       }
       let data;
-      if (tipo === 'estado') { const e = V.O.elems.find(x => V.eid(x) === id); const pro = id.startsWith('pro-'); data = { titulo: pro ? 'Protección alcantarilla ' + V.fprog(rec.prog) : e ? V.descElem(e).t : id, tipo: pro ? 'Protección' : e?.k === 'sal' ? 'Salto' : e?.tipo ? 'Alcantarilla ' + e.tipo.toLowerCase() : '', prog: rec.prog, st: rec.st, fecha: rec.fecha, nota: rec.nota, fotosUrl }; }
+      if (tipo === 'estado') { const e = V.O.elems.find(x => V.eid(x) === id); const pro = id.startsWith('pro-'); data = { titulo: pro ? 'Protección alcantarilla ' + V.fprog(rec.prog) : e ? V.descElem(e).t : id, tipo: pro ? 'Protección' : e?.k === 'sal' ? 'Salto' : e?.tipo ? 'Alcantarilla ' + e.tipo.toLowerCase() : '', prog: rec.prog, st: rec.st, fecha: rec.fecha, nota: rec.nota, fotosUrl, autor: rec.autor }; }
       else if (tipo === 'obs') data = { ...rec, fotosUrl };
-      else data = { mm: rec.mm };
+      else data = { mm: rec.mm, autor: rec.autor };
+      const { sincT, ...limpio } = rec; data.rec = limpio;
       await post(url, { tipo, obra, id, data });
       rec.sincT = Date.now(); await kPut(tipo, id, rec);
     }
     for (const id of bor) await post(url, { tipo: 'obs-borrar', obra, id });
     if (bor.length) await V.dbPut('kv', OB() + 'borrados', []);
+    await bajar(url, obra);
     await V.dbPut('kv', OB() + 'ultimaSinc', Date.now());
     if (manual) avisar(pend.length ? `Sincronizados ${pend.length} registros` : 'Todo al día');
   } catch (e) { estadoSync('No se pudo sincronizar: ' + e.message); sincronizando = false; return; }
   sincronizando = false; estadoSync();
 }
+async function bajar(url, obra) {
+  const j = await post(url, { tipo: 'pull', obra });
+  let cambios = 0;
+  for (const tipo of ['estado', 'obs', 'lluvia']) {
+    const loc = Object.fromEntries(await kAll(tipo)); const srv = new Set();
+    for (const [id, r] of j[tipo] || []) {
+      srv.add(id); const l = loc[id];
+      if (!l || marcaT(r) > marcaT(l)) { r.sincT = marcaT(r); await kPut(tipo, id, r); cambios++; }
+    }
+    if (tipo === 'obs') for (const [id, l] of Object.entries(loc)) if (l.sincT && !srv.has(id) && marcaT(l) <= l.sincT) { await kDel('obs', id); cambios++; }
+  }
+  if (cambios) { EST = Object.fromEntries(await kAll('estado')); OBS = (await kAll('obs')).map(x => x[1]).sort((a, b) => b.t - a.t); LLU = Object.fromEntries(await kAll('lluvia')); V.refrescarElems(); dibujarObs(); renderRegistro(); }
+}
+
+/* ---------- usuario y equipo ---------- */
+let USUARIO = null;
+async function pedirNombre() {
+  if (USUARIO) return true;
+  USUARIO = await V.dbGet('kv', 'usuario'); if (USUARIO) return true;
+  $('mNombre').hidden = false; $('nomInput').focus();
+  return new Promise(res => { pedirNombre._res = res; });
+}
+async function guardarNombre(ev) {
+  ev?.preventDefault(); const n = $('nomInput').value.trim(); if (!n) return;
+  USUARIO = n; await V.dbPut('kv', 'usuario', n); $('mNombre').hidden = true; $('usuarioTxt').textContent = n;
+  pedirNombre._res?.(true); pedirNombre._res = null;
+}
+async function conectarEquipo() {
+  const url = $('cargaUrl').value.trim(); const msg = $('cargaMsg');
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) { msg.textContent = 'El link tiene que terminar en /exec. Pedíselo a quien administra la obra.'; return; }
+  msg.textContent = 'Buscando obras…';
+  try {
+    const j = await post(url, { tipo: 'obras' });
+    if (!j.obras.length) { msg.textContent = 'Todavía no hay obras compartidas en ese Drive.'; return; }
+    msg.textContent = 'Elegí la obra:';
+    $('cargaObras').innerHTML = j.obras.map(o => `<button type="button" class="ancho" data-obra="${esc(o)}">${esc(o)}</button>`).join('');
+    $('cargaObras').dataset.url = url;
+  } catch (e) { msg.textContent = 'No se pudo conectar: ' + e.message; }
+}
+async function elegirObra(url, nombre, msgEl) {
+  msgEl.textContent = 'Descargando datos de ' + nombre + '…';
+  try {
+    const j = await post(url, { tipo: 'obra-get', obra: nombre }); JSON.parse(j.obra);
+    await V.dbPut('kv', 'obra', j.obra); await V.dbPut('kv', 'gasUrl', url); location.reload();
+  } catch (e) { msgEl.textContent = 'No se pudo descargar: ' + e.message; }
+}
+async function compartirObra() {
+  const url = await V.dbGet('kv', 'gasUrl'); const txt = await V.dbGet('kv', 'obra'); if (!url || !txt) return;
+  $('btnCompartirObra').disabled = true; estadoSync('Subiendo datos de la obra…');
+  try { await post(url, { tipo: 'obra-put', obra: V.O.nombre, contenido: txt }); avisar('Datos de la obra compartidos con el equipo'); estadoSync(); }
+  catch (e) { estadoSync('No se pudo compartir: ' + e.message); }
+  $('btnCompartirObra').disabled = false;
+}
+async function cambiarObra() {
+  const url = await V.dbGet('kv', 'gasUrl'); if (!url) return;
+  const c = $('listaObras'); c.innerHTML = '<p class="nota">Buscando obras…</p>';
+  try { const j = await post(url, { tipo: 'obras' }); c.innerHTML = j.obras.map(o => `<button type="button" class="ancho sec" data-obra="${esc(o)}">${esc(o)}${o === V.O?.nombre ? ' (actual)' : ''}</button>`).join('') || '<p class="nota">No hay obras compartidas todavía.</p>'; c.dataset.url = url; }
+  catch (e) { c.innerHTML = '<p class="nota">No se pudo: ' + esc(e.message) + '</p>'; }
+}
+
 async function estadoSync(msg) {
   const el = $('syncEstado'); if (!el) return;
   const url = await V.dbGet('kv', 'gasUrl');
@@ -313,6 +382,14 @@ setInterval(() => { if (document.visibilityState === 'visible') sincronizar(); }
 $('btnConectar').addEventListener('click', conectar);
 $('btnSync').addEventListener('click', () => sincronizar(true));
 $('btnDesconectar').addEventListener('click', desconectar);
+$('formNombre').addEventListener('submit', guardarNombre);
+$('btnCargaUrl').addEventListener('click', conectarEquipo);
+$('cargaObras').addEventListener('click', e => { const b = e.target.closest('[data-obra]'); if (b) elegirObra($('cargaObras').dataset.url, b.dataset.obra, $('cargaMsg')); });
+$('btnCompartirObra').addEventListener('click', compartirObra);
+$('btnCambiarObra').addEventListener('click', cambiarObra);
+$('listaObras').addEventListener('click', e => { const b = e.target.closest('[data-obra]'); if (b && b.dataset.obra !== V.O?.nombre) elegirObra($('listaObras').dataset.url, b.dataset.obra, $('syncEstado')); });
+$('btnNombre').addEventListener('click', () => { $('nomInput').value = USUARIO || ''; $('mNombre').hidden = false; });
+V.dbGet('kv', 'usuario').then(n => { USUARIO = n || null; $('usuarioTxt').textContent = n || 'sin nombre'; });
 $('btnNueva').addEventListener('click', () => abrirObs());
 $('meGuardar').addEventListener('click', guardarElem);
 $('meCerrar').addEventListener('click', cerrarElem);

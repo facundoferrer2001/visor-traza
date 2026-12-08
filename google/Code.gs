@@ -7,13 +7,13 @@
  */
 const RAIZ = 'Visor de Traza';
 const HOJAS = {
-  Estados: ['id', 'elemento', 'tipo', 'progresiva', 'estado', 'fecha', 'notas', 'fotos', 'actualizado'],
-  Observaciones: ['id', 'fecha', 'tipo', 'progresiva', 'lado', 'dist. eje (m)', 'descripción', 'latitud', 'longitud', 'precisión GPS (m)', 'fotos', 'creado', 'actualizado'],
-  Lluvias: ['fecha', 'mm', 'origen', 'actualizado'],
+  Estados: ['id', 'elemento', 'tipo', 'progresiva', 'estado', 'fecha', 'notas', 'fotos', 'actualizado', 'cargado por', 'datos app'],
+  Observaciones: ['id', 'fecha', 'tipo', 'progresiva', 'lado', 'dist. eje (m)', 'descripción', 'latitud', 'longitud', 'precisión GPS (m)', 'fotos', 'creado', 'actualizado', 'cargado por', 'datos app'],
+  Lluvias: ['fecha', 'mm', 'origen', 'actualizado', 'cargado por', 'datos app'],
 };
 
 function doGet() {
-  return json({ ok: true, app: 'visor-traza', version: 1 });
+  return json({ ok: true, app: 'visor-traza', version: 2 });
 }
 
 function doPost(e) {
@@ -21,14 +21,19 @@ function doPost(e) {
   lock.waitLock(30000);
   try {
     const req = JSON.parse(e.postData.contents);
+    if (req.tipo === 'obras') return json({ ok: true, obras: listarObras() });
     const obra = carpetaObra(req.obra || 'Obra');
+    if (req.tipo === 'obra-get') { const it = obra.getFilesByName('obra.json'); if (!it.hasNext()) return json({ ok: false, error: 'esa obra no tiene datos cargados' }); return json({ ok: true, obra: it.next().getBlob().getDataAsString('UTF-8') }); }
+    if (req.tipo === 'obra-put') { const it = obra.getFilesByName('obra.json'); if (it.hasNext()) it.next().setContent(req.contenido); else obra.createFile('obra.json', req.contenido, 'application/json'); return json({ ok: true }); }
+    if (req.tipo === 'foto-get') { const it = subcarpeta(obra, 'Fotos').getFilesByName(req.id + '.jpg'); if (!it.hasNext()) return json({ ok: false, error: 'foto no encontrada' }); return json({ ok: true, b64: Utilities.base64Encode(it.next().getBlob().getBytes()) }); }
     if (req.tipo === 'ping') return json({ ok: true, carpeta: obra.getUrl() });
     if (req.tipo === 'foto') return json(guardarFoto(obra, req));
     const ss = planilla(obra);
+    if (req.tipo === 'pull') return json({ ok: true, estado: leerJson(ss, 'Estados'), obs: leerJson(ss, 'Observaciones'), lluvia: leerJson(ss, 'Lluvias'), ahora: Date.now() });
     if (req.tipo === 'estado') upsert(ss, 'Estados', req.id, filaEstado(req));
     else if (req.tipo === 'obs') upsert(ss, 'Observaciones', req.id, filaObs(req));
     else if (req.tipo === 'obs-borrar') borrar(ss, 'Observaciones', req.id);
-    else if (req.tipo === 'lluvia') upsert(ss, 'Lluvias', req.id, [req.id, req.data.mm, 'pluviómetro', new Date()]);
+    else if (req.tipo === 'lluvia') upsert(ss, 'Lluvias', req.id, [req.id, req.data.mm, 'pluviómetro', new Date(), req.data.autor || '', JSON.stringify(req.data.rec || {})]);
     else return json({ ok: false, error: 'tipo desconocido' });
     return json({ ok: true, planilla: ss.getUrl() });
   } catch (err) {
@@ -57,7 +62,9 @@ function planilla(obra) {
   }
   Object.keys(HOJAS).forEach(n => {
     let sh = ss.getSheetByName(n);
-    if (!sh) { sh = ss.insertSheet(n); sh.appendRow(HOJAS[n]); sh.setFrozenRows(1); sh.getRange(1, 1, 1, HOJAS[n].length).setFontWeight('bold'); }
+    if (!sh) { sh = ss.insertSheet(n); sh.appendRow(HOJAS[n]); sh.setFrozenRows(1); }
+    sh.getRange(1, 1, 1, HOJAS[n].length).setValues([HOJAS[n]]).setFontWeight('bold');
+    sh.hideColumns(HOJAS[n].length);
   });
   const h1 = ss.getSheetByName('Hoja 1') || ss.getSheetByName('Sheet1');
   if (h1 && ss.getSheets().length > 1) ss.deleteSheet(h1);
@@ -80,6 +87,16 @@ function borrar(ss, hoja, id) {
   const i = ids.indexOf(String(id)); if (i >= 0) sh.deleteRow(i + 2);
 }
 
+function listarObras() {
+  const out = []; const it = subcarpeta(null, RAIZ).getFolders();
+  while (it.hasNext()) { const f = it.next(); if (f.getFilesByName('obra.json').hasNext()) out.push(f.getName()); }
+  return out.sort();
+}
+function leerJson(ss, hoja) {
+  const sh = ss.getSheetByName(hoja); const n = sh.getLastRow(), c = HOJAS[hoja].length; if (n < 2) return [];
+  return sh.getRange(2, 1, n - 1, c).getValues().map(r => { try { return r[c - 1] ? [String(r[0]), JSON.parse(r[c - 1])] : null; } catch (e) { return null; } }).filter(Boolean);
+}
+
 function guardarFoto(obra, req) {
   const fotos = subcarpeta(obra, 'Fotos');
   const nombre = req.nombre || (req.id + '.jpg');
@@ -92,12 +109,12 @@ const ESTADOS = { pend: 'Pendiente', ejec: 'En ejecución', term: 'Terminado' };
 function progresiva(s) { if (s == null || s === '') return ''; const km = Math.floor(s / 1000); const m = s - km * 1000; return km + '+' + ('000' + m.toFixed(1)).slice(-5); }
 function filaEstado(r) {
   const d = r.data;
-  return [r.id, d.titulo || r.id, d.tipo || '', progresiva(d.prog), ESTADOS[d.st] || d.st, d.fecha || '', d.nota || '', (d.fotosUrl || []).join('\n'), new Date()];
+  return [r.id, d.titulo || r.id, d.tipo || '', progresiva(d.prog), ESTADOS[d.st] || d.st, d.fecha || '', d.nota || '', (d.fotosUrl || []).join('\n'), new Date(), d.autor || '', JSON.stringify(d.rec || {})];
 }
 function filaObs(r) {
   const d = r.data, p = d.pos || {};
   const lado = p.off == null ? '' : Math.abs(p.off) < 0.3 ? 'eje' : (p.off > 0 ? 'izq.' : 'der.');
-  return [r.id, d.fecha, d.cat, progresiva(p.s), lado, p.off == null ? '' : Math.abs(p.off).toFixed(1), d.texto, p.lat || '', p.lon || '', p.acc ? Math.round(p.acc) : '', (d.fotosUrl || []).join('\n'), new Date(d.t), new Date()];
+  return [r.id, d.fecha, d.cat, progresiva(p.s), lado, p.off == null ? '' : Math.abs(p.off).toFixed(1), d.texto, p.lat || '', p.lon || '', p.acc ? Math.round(p.acc) : '', (d.fotosUrl || []).join('\n'), new Date(d.t), new Date(), d.autor || '', JSON.stringify(d.rec || {})];
 }
 
 /** Ejecutalo una vez desde el editor para darle permisos a Drive y Sheets. */

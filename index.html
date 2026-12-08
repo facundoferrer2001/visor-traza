@@ -86,6 +86,8 @@
     <label class="ancho file">Cargar / reemplazar datos de la obra (.json)
       <input type="file" id="fileObra">
     </label>
+    <h3>Usuario</h3>
+    <p class="fila3"><span id="usuarioTxt"></span> <button id="btnNombre" type="button">Cambiar</button></p>
     <h3>Google Drive</h3>
     <p class="nota" id="syncEstado"></p>
     <div id="syncConf">
@@ -93,6 +95,9 @@
       <button id="btnConectar" class="ancho" type="button">Conectar</button>
     </div>
     <div id="syncOk" hidden>
+      <button id="btnCompartirObra" class="ancho sec" type="button">Compartir datos de la obra con el equipo</button>
+      <button id="btnCambiarObra" class="ancho sec" type="button">Cambiar de obra</button>
+      <div id="listaObras"></div>
       <div class="botones"><button id="btnSync" class="ancho" type="button">Sincronizar ahora</button><a id="syncCarpeta" class="ancho sec" href="https://drive.google.com" target="_blank" rel="noopener">Abrir carpeta</a></div>
       <button id="btnDesconectar" class="ancho sec" type="button">Desconectar</button>
     </div>
@@ -113,9 +118,14 @@
   <div class="caja">
     <h2>Visor de traza</h2>
     <p id="cargaMsg">Cargando…</p>
-    <label class="ancho file" id="cargaFile" hidden>Elegir archivo de datos (obra.json)
-      <input type="file" id="fileObra2">
-    </label>
+    <div id="cargaFile" hidden>
+      <label class="lbl">Si sos del equipo, pegá el link de conexión que te pasaron <input id="cargaUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="off" autocorrect="off"></label>
+      <button id="btnCargaUrl" class="ancho" type="button">Conectar con el equipo</button>
+      <div id="cargaObras"></div>
+      <label class="ancho file sec">O elegí el archivo de datos (obra.json)
+        <input type="file" id="fileObra2">
+      </label>
+    </div>
   </div>
 </div>
 
@@ -153,6 +163,15 @@
     <div class="botones"><button id="moCerrar" class="ancho sec" type="button">Cancelar</button><button id="moGuardar" class="ancho" type="button">Guardar</button></div>
     <div class="botones"><button id="moIr" class="ancho sec" type="button">Ver en el mapa</button><button id="moBorrar" class="ancho peligro" type="button" hidden>Borrar</button></div>
   </div>
+</div>
+
+<div id="mNombre" class="modal" hidden>
+  <form class="caja" id="formNombre">
+    <h2>¿Quién sos?</h2>
+    <p class="sub">Tu nombre queda en cada registro que cargues, así el equipo sabe quién lo hizo.</p>
+    <label class="lbl">Nombre y apellido <input id="nomInput" autocomplete="name" required></label>
+    <button class="ancho" type="submit">Guardar</button>
+  </form>
 </div>
 
 <div id="visorFoto" class="modal" hidden><img id="imgGrande" alt="Foto ampliada"></div>
