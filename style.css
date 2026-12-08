@@ -176,3 +176,4 @@ input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;max-width:1
 .kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi div:first-child{grid-column:1/-1;flex-direction:row;justify-content:space-between;align-items:center}.kpi b{white-space:nowrap;font-size:clamp(16px,5vw,22px)}
 .fig .escala{position:absolute;top:2px;right:4px;margin:0;gap:4px;background:rgba(255,255,255,.92);border-radius:10px;padding:2px;box-shadow:0 1px 4px rgba(0,0,0,.15)}
 .fig .escala button{width:38px;height:32px;font-size:20px}.fig .escala span{font-size:13px;font-variant-numeric:tabular-nums;min-width:58px;text-align:center}
+.fig .escala span{padding:4px 8px}

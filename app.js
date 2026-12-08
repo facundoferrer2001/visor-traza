@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.8.2';
+const VERSION = '0.8.3';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -576,14 +576,14 @@ for (const id of ['fElems']) $(id).addEventListener('click', e => { const li = e
   const cv = $('cvPerfil'); let d = null;
   cv.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
   const P = new Map(); let pinch = null;
-  const dist = () => { const [p1, p2] = [...P.values()]; return Math.abs(p1.x - p2.x) || 1; };
+  const dist = () => { const [p1, p2] = [...P.values()]; return Math.hypot(p1.x - p2.x, p1.y - p2.y) || 1; };
   cv.addEventListener('pointerdown', e => {
-    if (!ultimo) return; P.set(e.pointerId, { x: e.clientX }); cv.setPointerCapture(e.pointerId);
+    if (!ultimo) return; P.set(e.pointerId, { x: e.clientX, y: e.clientY }); cv.setPointerCapture(e.pointerId);
     if (P.size === 2) { if (d?.s != null) simular(posDesdeProg(d.s, 0), 'perfil en'); d = null; pinch = { d0: dist(), v0: estado.ventana }; return; }
     d = { x: e.clientX, s0: ultimo.s, w: cv.getBoundingClientRect().width - 46, raf: 0 };
   });
   cv.addEventListener('pointermove', e => {
-    if (P.has(e.pointerId)) P.get(e.pointerId).x = e.clientX;
+    if (P.has(e.pointerId)) Object.assign(P.get(e.pointerId), { x: e.clientX, y: e.clientY });
     if (pinch && P.size === 2) { estado.ventana = Math.round(Math.max(50, Math.min(4000, pinch.v0 * pinch.d0 / dist()))); dibujarPerfil(); return; }
     if (!d) return; const ds = -(e.clientX - d.x) * (2 * estado.ventana) / d.w;
     const s = Math.max(O.staIni, Math.min(O.staFin, d.s0 + ds)); d.s = s;
