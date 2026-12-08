@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.7.0';
+const VERSION = '0.7.1';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -265,7 +265,13 @@ function armarMapa() {
     L.polyline([a, b], { color: '#fff', weight: k ? 3 : 1.5, opacity: .9 }).addTo(k ? km : hm);
     if (k) L.marker(toLL(...puntoEje(s, 22)), { icon: L.divIcon({ className: 'kmlbl', html: `<span>${s / 1000}+000</span>`, iconSize: [0, 0] }), interactive: false }).addTo(km);
   }
-  const zk = () => { if (map.getZoom() >= 16) hm.addTo(map); else map.removeLayer(hm); if (map.getZoom() >= 13) km.addTo(map); else map.removeLayer(km); };
+  // estaciones cada 25 m (las de las secciones) y rótulo cada 100 m, al acercarse
+  const est = L.layerGroup();
+  for (let s = Math.ceil(O.staIni / 25) * 25; s <= O.staFin; s += 25) {
+    if (s % 100) L.polyline([toLL(...puntoEje(s, 4)), toLL(...puntoEje(s, -4))], { color: '#fff', weight: 1.2, opacity: .85, interactive: false }).addTo(est);
+    else if (s % 1000) L.marker(toLL(...puntoEje(s, 14)), { icon: L.divIcon({ className: 'kmlbl est', html: `<span>${fprog(s).replace(/\.0$/, '')}</span>`, iconSize: [0, 0] }), interactive: false }).addTo(est);
+  }
+  const zk = () => { if (map.getZoom() >= 17) est.addTo(map); else map.removeLayer(est); if (map.getZoom() >= 16) hm.addTo(map); else map.removeLayer(hm); if (map.getZoom() >= 13) km.addTo(map); else map.removeLayer(km); };
   map.on('zoomend', zk); setTimeout(zk, 0);
   // PF
   O.pf.forEach(q => L.circleMarker(toLL(q.E, q.N), { radius: 6, color: '#fff', weight: 2, fillColor: '#d23b2a', fillOpacity: 1 })
@@ -278,7 +284,11 @@ function armarMapa() {
   viewMk = L.circleMarker([0, 0], { radius: 8, color: '#000', weight: 3, fillColor: '#f2c230', fillOpacity: 1, interactive: false });
   map.fitBounds(ejeLayer.getBounds(), { padding: [20, 20] });
   map.on('dragstart', () => { if (estado.seguir) setSeguir(false); });
-  map.on('click', ev => { const [E, N] = toEN(ev.latlng.lat, ev.latlng.lng); const p = proyectar(E, N); if (!p) return; simular({ E, N, ...p }, 'punto tocado'); });
+  map.on('click', ev => {
+    const [E, N] = toEN(ev.latlng.lat, ev.latlng.lng); const p = proyectar(E, N); if (!p) return;
+    if (SEL === '25') { const s = Math.max(O.staIni, Math.min(O.staFin, Math.round(p.s / 25) * 25)); simular(posDesdeProg(s, p.off), 'estación'); }
+    else simular({ E, N, ...p }, 'punto tocado');
+  });
 }
 const ELAY = new Map();
 let elemLayer;
@@ -428,7 +438,7 @@ function irSeccion(t) {
   document.querySelectorAll('#nav [data-t]').forEach(x => x.classList.toggle('act', x.dataset.t === t));
   document.querySelectorAll('.tab').forEach(x => x.hidden = x.id !== 't-' + t);
   $('secTxt').textContent = SECS[t]; cerrarCajon();
-  $('ficha').classList.remove('min'); requestAnimationFrame(dibujarActivo);
+  if (HOJA.pos === 'min') fijarHoja('mid'); requestAnimationFrame(dibujarActivo);
 }
 function abrirCajon() { $('cajon').hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => $('cajon').classList.add('abierto'))); window.__visor.onCajon?.(); }
 function cerrarCajon() { $('cajon').classList.remove('abierto'); $('cajon').hidden = true; }
@@ -440,7 +450,58 @@ $('cjAjustes').addEventListener('click', () => { cerrarCajon(); $('menu').hidden
 $('cjInicio').addEventListener('click', () => { cerrarCajon(); $('inicio').hidden = false; window.__visor.onInicio?.(); });
 $('cerrarMenu').addEventListener('click', () => $('menu').hidden = true);
 $('btnTiles').addEventListener('click', bajarTeselas);
-$('tirador').addEventListener('click', () => { $('ficha').classList.toggle('min'); setTimeout(() => map && map.invalidateSize(), 250); });
+/* ---------- selección al tocar el mapa: estación cada 25 m o libre ---------- */
+let SEL = localStorage.getItem('selModo') || '25';
+function marcarSel() { document.querySelectorAll('#selModo button').forEach(b => b.classList.toggle('act', b.dataset.sel === SEL)); }
+$('selModo').addEventListener('click', e => { const b = e.target.closest('button[data-sel]'); if (!b) return; SEL = b.dataset.sel; localStorage.setItem('selModo', SEL); marcarSel(); });
+marcarSel();
+
+/* ---------- ficha deslizable: tres alturas (mín., media, completa) ---------- */
+const HOJA = { pos: 'mid', arr: null };
+function alturasHoja() {
+  const f = $('ficha'), pb = parseFloat(getComputedStyle(f).paddingBottom) || 0, sb = $('secBtn');
+  const min = Math.round(sb.offsetTop + sb.offsetHeight + 6 + pb);
+  const full = Math.round(innerHeight - $('top').getBoundingClientRect().bottom - 6);
+  return { min, mid: Math.max(min + 60, Math.min(full, Math.round(innerHeight * 0.5))), full };
+}
+function fijarHoja(pos) {
+  const f = $('ficha'); HOJA.pos = pos; f.classList.remove('arrastrando');
+  f.style.height = alturasHoja()[pos] + 'px'; f.classList.toggle('min', pos === 'min'); f.dataset.pos = pos;
+}
+function empezar(y, desdeContenido) { HOJA.arr = { y0: y, h0: $('ficha').getBoundingClientRect().height, y, t: performance.now(), v: 0, activo: !desdeContenido, cont: desdeContenido }; }
+function mover(y, ev) {
+  const a = HOJA.arr; if (!a) return;
+  const dy = y - a.y0;
+  if (!a.activo) { // desde el contenido: solo si se tira hacia abajo estando arriba de todo, o hacia arriba sin estar completa
+    if (Math.abs(dy) < 8) return;
+    const tab = a.cont; if ((dy > 0 && tab.scrollTop <= 0) || (dy < 0 && HOJA.pos !== 'full')) { a.activo = true; a.y0 = y; a.h0 = $('ficha').getBoundingClientRect().height; } else { HOJA.arr = null; return; }
+  }
+  ev?.cancelable && ev.preventDefault();
+  const now = performance.now(); a.v = (y - a.y) / Math.max(1, now - a.t); a.y = y; a.t = now;
+  const H = alturasHoja(); let h = a.h0 - (y - a.y0);
+  if (h > H.full) h = H.full + (h - H.full) * 0.25; if (h < H.min) h = H.min - (H.min - h) * 0.25; // resistencia en los extremos
+  const f = $('ficha'); f.classList.add('arrastrando'); f.style.height = h + 'px';
+}
+function soltar() {
+  const a = HOJA.arr; HOJA.arr = null; if (!a?.activo) return;
+  const H = alturasHoja(), h = $('ficha').getBoundingClientRect().height, orden = ['min', 'mid', 'full'];
+  let pos;
+  if (a.v < -0.4) pos = orden.find(k => H[k] > h + 4) || 'full';           // impulso hacia arriba: siguiente altura
+  else if (a.v > 0.4) pos = [...orden].reverse().find(k => H[k] < h - 4) || 'min'; // impulso hacia abajo
+  else pos = orden.reduce((m, k) => Math.abs(H[k] - h) < Math.abs(H[m] - h) ? k : m, 'min');
+  fijarHoja(pos); HOJA.click = true;
+}
+{
+  const f = $('ficha'), zona = e => !e.target.closest('.tab') && !e.target.closest('#secBtn');
+  f.addEventListener('touchstart', e => { if (e.touches.length !== 1) return; const tab = e.target.closest('.tab'); if (e.target.closest('#secBtn')) return; empezar(e.touches[0].clientY, tab); }, { passive: true });
+  f.addEventListener('touchmove', e => mover(e.touches[0].clientY, e), { passive: false });
+  f.addEventListener('touchend', soltar); f.addEventListener('touchcancel', soltar);
+  f.addEventListener('mousedown', e => { if (!zona(e)) return; empezar(e.clientY, null); const mm = ev => mover(ev.clientY, ev), mu = () => { removeEventListener('mousemove', mm); removeEventListener('mouseup', mu); soltar(); }; addEventListener('mousemove', mm); addEventListener('mouseup', mu); });
+  $('tirador').addEventListener('click', () => { if (HOJA.click) { HOJA.click = false; return; } fijarHoja(HOJA.pos === 'min' ? 'mid' : 'min'); });
+  f.addEventListener('click', () => { HOJA.click = false; }, true);
+  addEventListener('resize', () => fijarHoja(HOJA.pos));
+  requestAnimationFrame(() => fijarHoja('mid'));
+}
 $('filtros').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { filtro = b.dataset.f; armarListaElems(); } });
 for (const id of ['fElems', 'fProx']) $(id).addEventListener('click', e => { const li = e.target.closest('li[data-prog]'); if (!li) return; irA(+li.dataset.prog, +li.dataset.off, 'elemento en'); if (li.dataset.eid) { const el = O.elems.find(x => eid(x) === li.dataset.eid); if (el) window.__visor.onElem?.(el); } });
 $('pMenos').addEventListener('click', () => { estado.ventana = Math.max(50, estado.ventana / 2); dibujarPerfil(); });
