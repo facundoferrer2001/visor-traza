@@ -23,7 +23,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .cr{text-align:right;display:flex;flex-direction:column;align-items:flex-end}
 .crv{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
 .crl{font-size:13px;color:var(--sub)}
-.cr.corte .crv{color:var(--rojo)}.cr.relleno .crv{color:var(--azul)}
+.cr.desmonte .crv,.cr.desmonte .crl{color:var(--rojo)}.cr.terraplen .crv,.cr.terraplen .crl{color:var(--verde)}.cr.terraplen .crl,.cr.desmonte .crl{font-weight:600}
 .tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;margin:10px 0 6px;flex:none;border-bottom:1px solid var(--line)}
 .tabs button{flex:none;padding:8px 9px;font-size:15px;color:var(--sub);border-bottom:3px solid transparent;min-height:40px}
 .tabs button.act{color:var(--ink);border-color:var(--acc);font-weight:600}
@@ -156,3 +156,4 @@ button.link{color:var(--azul);font-size:15px;min-height:44px;padding:0 4px}
 .selModo button{padding:0 10px;min-height:34px;border-radius:8px;font-size:13px;color:var(--sub)}
 .selModo button.act{background:var(--acc);color:#fff;font-weight:600}
 .kmlbl.est span{background:rgba(255,255,255,.9);color:#12343b;font-size:11px}
+.pfTri{background:none;border:0}.pfTri svg{display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
