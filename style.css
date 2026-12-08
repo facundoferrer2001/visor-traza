@@ -95,3 +95,4 @@ h4{font-size:14px;margin:10px 0 4px}
 a.ancho{text-decoration:none}
 .fila3{display:flex;justify-content:space-between;align-items:center;margin:0}.fila3 button{color:var(--azul);min-height:36px}
 #cargaObras .ancho,#listaObras .ancho{margin-top:8px}
+.ic.pend{position:relative}.ic.pend::after{content:'';position:absolute;top:6px;right:6px;width:10px;height:10px;border-radius:5px;background:#e8590c;border:2px solid #fff}

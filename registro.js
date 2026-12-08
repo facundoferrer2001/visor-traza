@@ -284,8 +284,12 @@ async function sincronizar(manual) {
     await bajar(url, obra);
     await V.dbPut('kv', OB() + 'ultimaSinc', Date.now());
     if (manual) avisar(pend.length ? `Sincronizados ${pend.length} registros` : 'Todo al día');
-  } catch (e) { estadoSync('No se pudo sincronizar: ' + e.message); sincronizando = false; return; }
-  sincronizando = false; estadoSync();
+  } catch (e) { const m = 'No se pudo sincronizar: ' + (e.message === 'Load failed' || e.message === 'Failed to fetch' ? 'sin conexión con Google' : e.message); estadoSync(m); if (manual) avisar(m); sincronizando = false; indicador(); return; }
+  sincronizando = false; estadoSync(); indicador();
+}
+async function indicador() {
+  const url = await V.dbGet('kv', 'gasUrl'); const [p, b] = url ? await pendientes() : [[], []];
+  $('btnMenu').classList.toggle('pend', p.length + b.length > 0);
 }
 async function bajar(url, obra) {
   const j = await post(url, { tipo: 'pull', obra });
