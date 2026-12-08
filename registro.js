@@ -1,0 +1,264 @@
+/* Registro de obra: estado de elementos, observaciones con fotos, clima y respaldo. Todo se guarda primero en el teléfono. */
+{
+const V = window.__visor;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hoy = () => new Date().toLocaleDateString('sv');
+const nuevoId = p => p + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const fFecha = f => { if (!f) return ''; const [y, m, d] = f.split('-'); return `${d}/${m}/${y}`; };
+const fHora = t => new Date(t).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+let EST = {};        // estados de elementos
+let OBS = [];        // observaciones
+let LLU = {};        // pluviómetro manual por fecha
+let obsLayer = null;
+const urls = new Map();
+
+V.estado = id => EST[id]?.st;
+// Cada registro se guarda con el prefijo de su obra, para poder manejar varias obras en el mismo teléfono.
+const OB = () => (V.O?.id || V.O?.nombre || 'obra') + '|';
+const kPut = (st, k, v) => V.dbPut(st, OB() + k, v);
+const kDel = (st, k) => V.dbDel(st, OB() + k);
+const kAll = async st => (await V.dbAll(st)).filter(([k]) => String(k).startsWith(OB())).map(([k, v]) => [String(k).slice(OB().length), v]);
+
+/* ---------- fotos ---------- */
+async function comprimir(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    return await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.8));
+  } finally { URL.revokeObjectURL(url); }
+}
+async function guardarFotos(files) {
+  const ids = [];
+  for (const f of files) { const b = await comprimir(f); if (!b) continue; const id = nuevoId('foto'); await V.dbPut('fotos', id, b); ids.push(id); }
+  return ids;
+}
+async function urlFoto(id) {
+  if (urls.has(id)) return urls.get(id);
+  const b = await V.dbGet('fotos', id); if (!b) return null;
+  const u = URL.createObjectURL(b); urls.set(id, u); return u;
+}
+async function pintarFotos(cont, ids, onBorrar) {
+  cont.innerHTML = '';
+  for (const id of ids) {
+    const u = await urlFoto(id); if (!u) continue;
+    const d = document.createElement('div'); d.className = 'foto';
+    const im = document.createElement('img'); im.src = u; im.alt = 'Foto'; im.addEventListener('click', () => verFoto(u));
+    d.append(im);
+    if (onBorrar) { const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Quitar foto'); x.addEventListener('click', () => onBorrar(id)); d.append(x); }
+    cont.append(d);
+  }
+}
+function verFoto(u) { $('visorFoto').hidden = false; $('imgGrande').src = u; }
+
+/* ---------- elemento: estado ---------- */
+let elemActual = null, fotosElem = [], fotosNuevasElem = [];
+function abrirElem(e) {
+  elemActual = e; const d = V.descElem(e); const id = V.eid(e); const r = EST[id] || {};
+  $('meTit').textContent = d.t;
+  $('meSub').textContent = V.fprog(e.prog) + (d.x ? ' · ' + d.x : '');
+  marcarEstado('meEst', r.st || 'pend');
+  $('meFecha').value = r.fecha || hoy();
+  $('meNota').value = r.nota || '';
+  fotosElem = [...(r.fotos || [])]; fotosNuevasElem = [];
+  pintarFotos($('meFotos'), fotosElem, quitarFotoElem);
+  const pro = e.prot ? 'pro-' + e.prot.prog : null;
+  $('meProt').hidden = !pro;
+  if (pro) marcarEstado('meEstPro', EST[pro]?.st || 'pend');
+  $('meHist').innerHTML = (r.hist || []).slice(-6).reverse().map(h => `<li>${esc(fFecha(h.fecha))} · ${esc(V.ESTADO[h.st][0])}</li>`).join('');
+  $('mElem').hidden = false;
+}
+function quitarFotoElem(id) { fotosElem = fotosElem.filter(x => x !== id); pintarFotos($('meFotos'), fotosElem, quitarFotoElem); }
+function marcarEstado(grp, st) { document.querySelectorAll(`#${grp} button`).forEach(b => b.classList.toggle('act', b.dataset.st === st)); }
+const leerEstado = grp => document.querySelector(`#${grp} button.act`)?.dataset.st || 'pend';
+async function guardarElem() {
+  const e = elemActual; if (!e) return;
+  const id = V.eid(e), prev = EST[id] || {}, st = leerEstado('meEst'), fecha = $('meFecha').value || hoy();
+  const hist = [...(prev.hist || [])]; if (st !== (prev.st || 'pend') || fecha !== prev.fecha) hist.push({ st, fecha, t: Date.now() });
+  const rec = { st, fecha, nota: $('meNota').value.trim(), fotos: fotosElem, hist, t: Date.now(), prog: e.prog, tipo: e.k };
+  await kPut('estado', id, rec); EST[id] = rec;
+  if (e.prot) {
+    const pid = 'pro-' + e.prot.prog, pst = leerEstado('meEstPro'), pp = EST[pid] || {};
+    if (pst !== (pp.st || 'pend')) { const pr = { ...pp, st: pst, fecha, hist: [...(pp.hist || []), { st: pst, fecha, t: Date.now() }], t: Date.now(), prog: e.prot.prog, tipo: 'pro' }; await kPut('estado', pid, pr); EST[pid] = pr; }
+  }
+  (prev.fotos || []).filter(f => !fotosElem.includes(f)).forEach(f => V.dbDel('fotos', f));
+  $('mElem').hidden = true; V.refrescarElems(); renderRegistro(); avisar('Guardado');
+}
+async function cerrarElem() { // descarta las fotos agregadas que no se guardaron
+  const r = EST[V.eid(elemActual)] || {}; for (const f of fotosNuevasElem) if (!(r.fotos || []).includes(f)) await V.dbDel('fotos', f);
+  $('mElem').hidden = true; }
+
+/* ---------- observaciones ---------- */
+let obsActual = null, fotosObs = [], fotosNuevasObs = [];
+function posActual() {
+  const u = V.ultimo; if (!u) return null;
+  const ll = V.toLL(u.E, u.N);
+  return { s: u.s, off: u.off, E: u.E, N: u.N, lat: ll[0], lon: ll[1], acc: V.sim ? null : V.gps?.acc ?? null, origen: V.sim ? 'punto elegido en el mapa' : 'GPS' };
+}
+function txtPos(p) { if (!p) return 'Sin ubicación'; const lado = Math.abs(p.off) < 0.3 ? 'sobre el eje' : (p.off > 0 ? 'izq. ' : 'der. ') + Math.abs(p.off).toFixed(1) + ' m'; return `${V.fprog(p.s)} · ${lado} · ${p.origen}${p.acc ? ' ±' + Math.round(p.acc) + ' m' : ''}`; }
+function abrirObs(o) {
+  obsActual = o || { id: nuevoId('obs'), t: Date.now(), fecha: hoy(), pos: posActual(), cat: 'Avance', texto: '', fotos: [] };
+  $('moTit').textContent = o ? 'Observación' : 'Nueva observación';
+  $('moPos').textContent = txtPos(obsActual.pos);
+  $('moFecha').value = obsActual.fecha; $('moCat').value = obsActual.cat; $('moTxt').value = obsActual.texto;
+  fotosObs = [...obsActual.fotos]; fotosNuevasObs = [];
+  pintarFotos($('moFotos'), fotosObs, quitarFotoObs);
+  $('moBorrar').hidden = !o; $('mObs').hidden = false;
+}
+function quitarFotoObs(id) { fotosObs = fotosObs.filter(x => x !== id); pintarFotos($('moFotos'), fotosObs, quitarFotoObs); }
+async function guardarObs() {
+  const o = obsActual; const prevFotos = OBS.find(x => x.id === o.id)?.fotos || [];
+  Object.assign(o, { fecha: $('moFecha').value || hoy(), cat: $('moCat').value, texto: $('moTxt').value.trim(), fotos: fotosObs, tMod: Date.now() });
+  if (!o.texto && !o.fotos.length) { avisar('Escribí algo o agregá una foto'); return; }
+  await kPut('obs', o.id, o);
+  OBS = OBS.filter(x => x.id !== o.id); OBS.push(o); OBS.sort((a, b) => b.t - a.t);
+  prevFotos.filter(f => !fotosObs.includes(f)).forEach(f => V.dbDel('fotos', f));
+  $('mObs').hidden = true; dibujarObs(); renderRegistro(); avisar('Observación guardada');
+}
+async function borrarObs() {
+  const o = obsActual; if (!$('moBorrar').dataset.confirma) { $('moBorrar').dataset.confirma = '1'; $('moBorrar').textContent = 'Tocá de nuevo para borrar'; return; }
+  delete $('moBorrar').dataset.confirma; $('moBorrar').textContent = 'Borrar';
+  await kDel('obs', o.id); for (const f of o.fotos) await V.dbDel('fotos', f);
+  OBS = OBS.filter(x => x.id !== o.id); $('mObs').hidden = true; dibujarObs(); renderRegistro();
+}
+async function cerrarObs() { const prev = OBS.find(x => x.id === obsActual.id)?.fotos || []; for (const f of fotosNuevasObs) if (!prev.includes(f)) await V.dbDel('fotos', f); $('mObs').hidden = true; }
+function dibujarObs() {
+  const map = V.map; if (!map) return;
+  if (!obsLayer) obsLayer = L.layerGroup().addTo(map);
+  obsLayer.clearLayers();
+  OBS.forEach(o => { if (!o.pos) return; L.circleMarker([o.pos.lat, o.pos.lon], { radius: 7, color: '#fff', weight: 2, fillColor: '#1f6fd1', fillOpacity: 1 }).on('click', ev => { L.DomEvent.stopPropagation(ev); abrirObs(o); }).addTo(obsLayer); });
+}
+
+/* ---------- clima (Open-Meteo, sin clave) ---------- */
+const WMO = { 0: 'Despejado', 1: 'Mayormente despejado', 2: 'Parcialmente nublado', 3: 'Nublado', 45: 'Niebla', 48: 'Niebla', 51: 'Llovizna', 53: 'Llovizna', 55: 'Llovizna intensa', 61: 'Lluvia débil', 63: 'Lluvia', 65: 'Lluvia fuerte', 66: 'Lluvia helada', 67: 'Lluvia helada', 71: 'Nieve', 73: 'Nieve', 75: 'Nieve', 80: 'Chaparrones', 81: 'Chaparrones', 82: 'Chaparrones fuertes', 95: 'Tormenta', 96: 'Tormenta con granizo', 99: 'Tormenta con granizo' };
+let CLIMA = null;
+function centroObra() { const O = V.O; const m = (O.staIni + O.staFin) / 2; return V.toLL(...V.puntoEje(m, 0)); }
+async function cargarClima(forzar) {
+  if (!CLIMA) CLIMA = await V.dbGet('kv', 'clima');
+  const viejo = !CLIMA || Date.now() - CLIMA.t > 30 * 60e3;
+  if ((viejo || forzar) && navigator.onLine !== false) {
+    const g = V.gps?.p ? V.toLL(V.gps.p.E, V.gps.p.N) : centroObra();
+    const u = `https://api.open-meteo.com/v1/forecast?latitude=${g[0].toFixed(4)}&longitude=${g[1].toFixed(4)}&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_gusts_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max&past_days=31&forecast_days=4&timezone=America%2FArgentina%2FBuenos_Aires&wind_speed_unit=kmh`;
+    try { const r = await fetch(u); if (r.ok) { CLIMA = { t: Date.now(), d: await r.json() }; await V.dbPut('kv', 'clima', CLIMA); } } catch {}
+  }
+  renderClima();
+}
+function renderClima() {
+  const el = $('rgClima'); if (!el) return;
+  if (!CLIMA) { el.innerHTML = '<p class="nota">Sin datos de clima todavía. Se actualiza solo cuando hay señal.</p>'; return; }
+  const d = CLIMA.d, c = d.current, D = d.daily, h = hoy();
+  const iHoy = D.time.indexOf(h);
+  const fut = D.time.map((t, i) => ({ t, i })).filter(x => x.t >= h).slice(0, 4);
+  const pas = D.time.map((t, i) => ({ t, mm: D.precipitation_sum[i] ?? 0, man: LLU[t]?.mm })).filter(x => x.t < h).slice(-30);
+  const tot = (n, campo = 'mm') => pas.slice(-n).reduce((a, x) => a + (x.man ?? x[campo] ?? 0), 0);
+  const max = Math.max(5, ...pas.map(x => x.man ?? x.mm));
+  const dia = t => new Date(t + 'T12:00').toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric' });
+  el.innerHTML = `
+    <div class="climaHoy"><div class="t">${Math.round(c.temperature_2m)}°</div><div><b>${esc(WMO[c.weather_code] || '')}</b><br><span class="nota">Humedad ${c.relative_humidity_2m}% · viento ${Math.round(c.wind_speed_10m)} km/h (ráfagas ${Math.round(c.wind_gusts_10m)}) · actualizado ${esc(fHora(CLIMA.t))}</span></div></div>
+    <div class="pron">${fut.map(({ t, i }) => `<div><b>${esc(t === h ? 'Hoy' : dia(t))}</b><span>${esc(WMO[D.weather_code[i]] || '')}</span><span>${Math.round(D.temperature_2m_min[i])}° / ${Math.round(D.temperature_2m_max[i])}°</span><span class="mm">${(D.precipitation_sum[i] ?? 0).toFixed(1)} mm · ${D.precipitation_probability_max[i] ?? 0}%</span></div>`).join('')}</div>
+    <h4>Lluvia de los últimos 30 días</h4>
+    <div class="barras">${pas.map(x => { const v = x.man ?? x.mm; return `<div class="b${x.man != null ? ' man' : ''}" title="${esc(fFecha(x.t))}: ${v.toFixed(1)} mm"><i style="height:${Math.max(v > 0 ? 3 : 0, v / max * 100)}%"></i></div>`; }).join('')}</div>
+    <p class="nota">Últimos 7 días: <b>${tot(7).toFixed(1)} mm</b> · 30 días: <b>${tot(30).toFixed(1)} mm</b>. Estimación satelital y de modelos (Open-Meteo). Las barras oscuras son registros de tu pluviómetro.</p>
+    <ul class="lista chica">${pas.filter(x => (x.man ?? x.mm) >= 1).reverse().slice(0, 8).map(x => `<li><span class="d">${esc(fFecha(x.t))}</span><span class="t">${(x.man ?? x.mm).toFixed(1)} mm ${x.man != null ? '(pluviómetro)' : '(estimado)'}</span></li>`).join('') || '<li><span class="t">Sin lluvias de 1 mm o más en 30 días.</span></li>'}</ul>`;
+}
+async function guardarLluvia(ev) {
+  ev.preventDefault(); const f = $('plFecha').value, mm = parseFloat($('plMm').value.replace(',', '.'));
+  if (!f || isNaN(mm)) return; LLU[f] = { mm, t: Date.now() }; await kPut('lluvia', f, LLU[f]);
+  $('plMm').value = ''; renderClima(); avisar('Lluvia registrada');
+}
+
+/* ---------- pestaña Registro ---------- */
+function renderAvance() {
+  const O = V.O; if (!O) return '';
+  const grupos = [
+    ['Alcantarillas transversales', e => e.k === 'alc' && e.tipo === 'Transversal' && e.estado !== 'Existente'],
+    ['Alcantarillas longitudinales', e => e.k === 'alc' && e.tipo !== 'Transversal'],
+    ['Saltos', e => e.k === 'sal'],
+  ];
+  const filas = grupos.map(([n, f]) => { const L_ = O.elems.filter(f); const t = L_.filter(e => EST[V.eid(e)]?.st === 'term').length, j = L_.filter(e => EST[V.eid(e)]?.st === 'ejec').length; return [n, t, j, L_.length]; });
+  const pro = O.elems.filter(e => e.prot).map(e => 'pro-' + e.prot.prog);
+  filas.push(['Protecciones de alcantarillas', pro.filter(p => EST[p]?.st === 'term').length, pro.filter(p => EST[p]?.st === 'ejec').length, pro.length]);
+  return filas.map(([n, t, j, tot]) => `<div class="av"><div class="avn"><span>${esc(n)}</span><b>${t} de ${tot}</b></div><div class="avb"><i class="t" style="width:${tot ? t / tot * 100 : 0}%"></i><i class="j" style="width:${tot ? j / tot * 100 : 0}%"></i></div>${j ? `<span class="nota">${j} en ejecución</span>` : ''}</div>`).join('');
+}
+async function renderRegistro() {
+  if (!$('rgAvance')) return;
+  $('rgAvance').innerHTML = renderAvance();
+  const L_ = $('rgObs');
+  if (!OBS.length) { L_.innerHTML = '<li><span class="t">Todavía no hay observaciones. Tocá + arriba para registrar la primera.</span></li>'; }
+  else {
+    L_.innerHTML = OBS.slice(0, 60).map(o => `<li class="click" data-obs="${esc(o.id)}"><span class="mini" data-foto="${esc(o.fotos[0] || '')}"></span><span class="t"><b>${esc(o.cat)}</b> · ${esc(fFecha(o.fecha))}${o.pos ? ' · ' + esc(V.fprog(o.pos.s)) : ''}<br>${esc(o.texto.slice(0, 140))}${o.fotos.length ? ` <span class="nota">(${o.fotos.length} foto${o.fotos.length > 1 ? 's' : ''})</span>` : ''}</span></li>`).join('');
+    for (const sp of L_.querySelectorAll('.mini[data-foto]')) { const id = sp.dataset.foto; if (id) { const u = await urlFoto(id); if (u) sp.style.backgroundImage = `url(${u})`; } }
+  }
+  renderClima();
+}
+V.onRegistro = () => { renderRegistro(); cargarClima(); };
+V.onElem = abrirElem;
+
+/* ---------- respaldo ---------- */
+const b2d = b => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); });
+async function exportar() {
+  const btn = $('btnExport'); btn.disabled = true; btn.textContent = 'Preparando respaldo…';
+  try {
+    const fotos = {}; for (const [k, b] of await V.dbAll('fotos')) fotos[k] = await b2d(b);
+    const data = { tipo: 'respaldo-visor-traza', v: 1, creado: new Date().toISOString(), obra: V.O?.nombre, estado: Object.fromEntries(await kAll('estado')), obs: Object.fromEntries(await kAll('obs')), lluvia: Object.fromEntries(await kAll('lluvia')), fotos };
+    const nombre = `respaldo-obra-${hoy()}.json`;
+    const file = new File([JSON.stringify(data)], nombre, { type: 'application/json' });
+    if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: nombre }); } catch (e) { if (e.name !== 'AbortError') throw e; } }
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+    await V.dbPut('kv', 'ultimoRespaldo', Date.now()); estadoRespaldo();
+  } catch (e) { avisar('No se pudo exportar: ' + e.message); }
+  btn.disabled = false; btn.textContent = 'Exportar respaldo';
+}
+async function importar(ev) {
+  const f = ev.target.files[0]; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text()); if (d.tipo !== 'respaldo-visor-traza') throw new Error('no es un respaldo de esta app');
+    for (const [k, u] of Object.entries(d.fotos || {})) { const b = await (await fetch(u)).blob(); await V.dbPut('fotos', k, b); }
+    for (const [k, v] of Object.entries(d.estado || {})) if (!EST[k] || (v.t || 0) > (EST[k].t || 0)) await kPut('estado', k, v);
+    for (const [k, v] of Object.entries(d.obs || {})) await kPut('obs', k, v);
+    for (const [k, v] of Object.entries(d.lluvia || {})) await kPut('lluvia', k, v);
+    await cargarTodo(); avisar('Respaldo importado');
+  } catch (e) { avisar('No se pudo importar: ' + e.message); }
+  ev.target.value = '';
+}
+async function estadoRespaldo() {
+  const t = await V.dbGet('kv', 'ultimoRespaldo'); const n = OBS.length + Object.keys(EST).length;
+  $('respEstado').textContent = (t ? 'Último respaldo: ' + fHora(t) + '. ' : 'Todavía no hiciste ningún respaldo. ') + `Hay ${OBS.length} observaciones y ${Object.keys(EST).length} estados de elementos guardados solo en este teléfono.`;
+  return n;
+}
+
+/* ---------- utilidades ---------- */
+let tAviso;
+function avisar(m) { const a = $('aviso'); a.textContent = m; a.hidden = false; clearTimeout(tAviso); tAviso = setTimeout(() => a.hidden = true, 2500); }
+async function cargarTodo() {
+  EST = Object.fromEntries(await kAll('estado'));
+  OBS = (await kAll('obs')).map(x => x[1]).sort((a, b) => b.t - a.t);
+  LLU = Object.fromEntries(await kAll('lluvia'));
+  V.refrescarElems(); dibujarObs(); renderRegistro(); estadoRespaldo();
+}
+
+/* ---------- eventos ---------- */
+window.addEventListener('visor-listo', () => { cargarTodo(); cargarClima(); });
+$('btnNueva').addEventListener('click', () => abrirObs());
+$('meGuardar').addEventListener('click', guardarElem);
+$('meCerrar').addEventListener('click', cerrarElem);
+for (const g of ['meEst', 'meEstPro']) $(g).addEventListener('click', e => { const b = e.target.closest('button'); if (b) marcarEstado(g, b.dataset.st); });
+$('meFile').addEventListener('change', async e => { const ids = await guardarFotos(e.target.files); fotosElem.push(...ids); fotosNuevasElem.push(...ids); pintarFotos($('meFotos'), fotosElem, quitarFotoElem); e.target.value = ''; });
+$('moFile').addEventListener('change', async e => { const ids = await guardarFotos(e.target.files); fotosObs.push(...ids); fotosNuevasObs.push(...ids); pintarFotos($('moFotos'), fotosObs, quitarFotoObs); e.target.value = ''; });
+$('moGuardar').addEventListener('click', guardarObs);
+$('moCerrar').addEventListener('click', cerrarObs);
+$('moBorrar').addEventListener('click', borrarObs);
+$('moIr').addEventListener('click', () => { const p = obsActual?.pos; if (p) { $('mObs').hidden = true; V.irA(p.s, p.off, 'observación en'); } });
+$('rgObs').addEventListener('click', e => { const li = e.target.closest('li[data-obs]'); if (li) { const o = OBS.find(x => x.id === li.dataset.obs); if (o) abrirObs(o); } });
+$('formLluvia').addEventListener('submit', guardarLluvia);
+$('plFecha').value = hoy();
+$('btnClima').addEventListener('click', () => cargarClima(true));
+$('btnExport').addEventListener('click', exportar);
+$('fileResp').addEventListener('change', importar);
+$('visorFoto').addEventListener('click', () => $('visorFoto').hidden = true);
+$('btnMenu').addEventListener('click', estadoRespaldo);
+}

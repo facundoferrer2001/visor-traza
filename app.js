@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.1.1';
+const VERSION = '0.2.0';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -19,15 +19,22 @@ let ultimo = null;       // último cálculo de posición
 let wakeLock = null;
 
 /* ---------- almacenamiento (IndexedDB) ---------- */
+let _db = null;
 function idb() {
-  return new Promise((res, rej) => {
-    const r = indexedDB.open('visor-traza', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('kv');
-    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  if (_db) return _db;
+  _db = new Promise((res, rej) => {
+    const r = indexedDB.open('visor-traza', 2);
+    r.onupgradeneeded = () => { for (const n of ['kv', 'estado', 'obs', 'fotos', 'lluvia']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); };
+    r.onsuccess = () => res(r.result); r.onerror = () => { _db = null; rej(r.error); };
   });
+  return _db;
 }
-async function kvGet(k) { try { const db = await idb(); return await new Promise((res) => { const t = db.transaction('kv').objectStore('kv').get(k); t.onsuccess = () => res(t.result); t.onerror = () => res(null); }); } catch { return null; } }
-async function kvSet(k, v) { try { const db = await idb(); await new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); } catch (e) { console.warn(e); } }
+async function dbGet(st, k) { try { const db = await idb(); return await new Promise(res => { const t = db.transaction(st).objectStore(st).get(k); t.onsuccess = () => res(t.result); t.onerror = () => res(null); }); } catch { return null; } }
+async function dbPut(st, k, v) { const db = await idb(); await new Promise((res, rej) => { const t = db.transaction(st, 'readwrite'); t.objectStore(st).put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+async function dbDel(st, k) { const db = await idb(); await new Promise((res, rej) => { const t = db.transaction(st, 'readwrite'); t.objectStore(st).delete(k); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+async function dbAll(st) { try { const db = await idb(); return await new Promise(res => { const os = db.transaction(st).objectStore(st); const out = []; const c = os.openCursor(); c.onsuccess = () => { const cur = c.result; if (cur) { out.push([cur.key, cur.value]); cur.continue(); } else res(out); }; c.onerror = () => res(out); }); } catch { return []; } }
+const kvGet = k => dbGet('kv', k);
+async function kvSet(k, v) { try { await dbPut('kv', k, v); } catch (e) { console.warn(e); } }
 
 /* ---------- carga de datos ---------- */
 async function iniciar() {
@@ -85,6 +92,7 @@ function usarObra(o) {
   $('mVer').textContent = 'Versión ' + VERSION;
   armarMapa(); armarListaElems(); arrancarGps();
   render(posDesdeProg(o.staIni + 100, 0));
+  window.dispatchEvent(new Event('visor-listo'));
 }
 
 /* ---------- geometría ---------- */
@@ -206,10 +214,15 @@ function descElem(e) {
   if (e.k === 'sal') return { t: `Salto H=${f2(e.H)} m · cuneta der.`, x: `Gaviones ${e.gav?.vol ?? '—'} m³ · colchoneta ${e.col?.sup ?? '—'} m²`, c: '#0c8599' };
   return { t: e.obra, x: '', c: '#666' };
 }
+const eid = e => e.k === 'alc' ? 'alc-' + e.n : e.k + '-' + e.prog;
+const ESTADO = { pend: ['Pendiente', null], ejec: ['En ejecución', '#f59f00'], term: ['Terminado', '#2b8a3e'] };
+const estadoDe = e => window.__visor?.estado?.(eid(e)) || 'pend';
+const colorElem = e => ESTADO[estadoDe(e)][1] || descElem(e).c;
 function itemElem(e, ds) {
   const d = descElem(e);
   const dd = ds == null ? fprog(e.prog) : (Math.abs(ds) < 5 ? 'aquí' : (ds > 0 ? '+' : '−') + fdist(Math.abs(ds)));
-  return `<li class="click" data-prog="${e.prog}" data-off="${offElem(e)}"><span class="d">${esc(dd)}</span><span class="t"><span class="tag" style="background:${d.c}"></span><b>${esc(d.t)}</b> · ${esc(fprog(e.prog))}<br>${esc(d.x)}</span></li>`;
+  const st = estadoDe(e);
+  return `<li class="click" data-prog="${e.prog}" data-off="${offElem(e)}" data-eid="${esc(eid(e))}"><span class="d">${esc(dd)}</span><span class="t"><span class="tag" style="background:${colorElem(e)}"></span><b>${esc(d.t)}</b> · ${esc(fprog(e.prog))}${st !== 'pend' ? ` · <span class="est ${st}">${ESTADO[st][0]}</span>` : ''}<br>${esc(d.x)}</span></li>`;
 }
 function offElem(e) {
   if (e.k === 'sal') { const c = cunOff(1, e.prog); return -(c[0] ?? 11); }
@@ -232,23 +245,14 @@ function armarMapa() {
     L.polyline([a, b], { color: '#fff', weight: k ? 3 : 1.5, opacity: .9 }).addTo(k ? km : hm);
     if (k) L.marker(toLL(...puntoEje(s, 22)), { icon: L.divIcon({ className: 'kmlbl', html: `<span>${s / 1000}+000</span>`, iconSize: [0, 0] }), interactive: false }).addTo(km);
   }
-  map.on('zoomend', () => { if (map.getZoom() >= 16) hm.addTo(map); else map.removeLayer(hm); });
+  const zk = () => { if (map.getZoom() >= 16) hm.addTo(map); else map.removeLayer(hm); if (map.getZoom() >= 13) km.addTo(map); else map.removeLayer(km); };
+  map.on('zoomend', zk); setTimeout(zk, 0);
   // PF
   O.pf.forEach(q => L.circleMarker(toLL(q.E, q.N), { radius: 6, color: '#fff', weight: 2, fillColor: '#d23b2a', fillOpacity: 1 })
     .bindPopup(`<b>${esc(q.id)}</b><br>Z ${f2(q.Z, 3)}<br>Prog. ${esc(fprog(q.prog))} · ${q.off > 0 ? 'izq.' : 'der.'} ${f2(Math.abs(q.off), 1)} m`).addTo(map));
   // elementos
-  O.elems.forEach(e => {
-    const d = descElem(e); const pop = `<b>${esc(d.t)}</b><br>${esc(fprog(e.prog))}<br>${esc(d.x)}`;
-    if (e.k === 'alc' && e.tipo === 'Transversal') {
-      const ji = e.ji ?? 8, jd = e.jd ?? 8;
-      L.polyline([toLL(...puntoEje(e.prog, ji)), toLL(...puntoEje(e.prog, -jd))], { color: d.c, weight: 6, opacity: e.estado === 'Existente' ? .5 : 1, dashArray: e.estado === 'Existente' ? '4 4' : null }).bindPopup(pop).addTo(map);
-    } else {
-      const o = offElem(e);
-      const l2 = e.k === 'alc' ? (e.lon ?? 10) / 2 : 0;
-      if (l2) L.polyline([toLL(...puntoEje(e.prog - l2, o)), toLL(...puntoEje(e.prog + l2, o))], { color: d.c, weight: 6 }).bindPopup(pop).addTo(map);
-      L.circleMarker(toLL(...puntoEje(e.prog, o)), { radius: 5, color: '#fff', weight: 1.5, fillColor: d.c, fillOpacity: 1 }).bindPopup(pop).addTo(map);
-    }
-  });
+  elemLayer = L.layerGroup().addTo(map);
+  O.elems.forEach(dibujarElem);
   accCircle = L.circle([0, 0], { radius: 1, color: '#1f6fd1', weight: 1, fillOpacity: .12, interactive: false });
   userMk = L.circleMarker([0, 0], { radius: 8, color: '#fff', weight: 3, fillColor: '#1f6fd1', fillOpacity: 1, interactive: false });
   viewMk = L.circleMarker([0, 0], { radius: 8, color: '#000', weight: 3, fillColor: '#f2c230', fillOpacity: 1, interactive: false });
@@ -256,6 +260,24 @@ function armarMapa() {
   map.on('dragstart', () => { if (estado.seguir) setSeguir(false); });
   map.on('click', ev => { const [E, N] = toEN(ev.latlng.lat, ev.latlng.lng); const p = proyectar(E, N); if (!p) return; simular({ E, N, ...p }, 'punto tocado'); });
 }
+const ELAY = new Map();
+let elemLayer;
+function dibujarElem(e) {
+  const id = eid(e); (ELAY.get(id) || []).forEach(l => elemLayer.removeLayer(l));
+  const c = colorElem(e), st = estadoDe(e), ls = [];
+  const abrir = () => { irA(e.prog, offElem(e), 'elemento en'); window.__visor.onElem?.(e); };
+  if (e.k === 'alc' && e.tipo === 'Transversal') {
+    const ji = e.ji ?? 8, jd = e.jd ?? 8, ex = e.estado === 'Existente' && st === 'pend';
+    ls.push(L.polyline([toLL(...puntoEje(e.prog, ji)), toLL(...puntoEje(e.prog, -jd))], { color: c, weight: st === 'pend' ? 6 : 8, opacity: ex ? .5 : 1, dashArray: ex ? '4 4' : null }));
+  } else {
+    const o = offElem(e), l2 = e.k === 'alc' ? (e.lon ?? 10) / 2 : 0;
+    if (l2) ls.push(L.polyline([toLL(...puntoEje(e.prog - l2, o)), toLL(...puntoEje(e.prog + l2, o))], { color: c, weight: 6 }));
+    ls.push(L.circleMarker(toLL(...puntoEje(e.prog, o)), { radius: st === 'pend' ? 5 : 7, color: '#fff', weight: 1.5, fillColor: c, fillOpacity: 1 }));
+  }
+  ls.forEach(l => { l.on('click', ev => { L.DomEvent.stopPropagation(ev); abrir(); }); elemLayer.addLayer(l); });
+  ELAY.set(id, ls);
+}
+function refrescarElems() { if (!O) return; O.elems.forEach(dibujarElem); armarListaElems(); const p = estado.sim ?? estado.gps?.p; if (p) render(p); }
 function setSeguir(v) { estado.seguir = v; $('btnGps').classList.toggle('on', v); }
 function simular(p, txt) { estado.sim = p; setSeguir(false); $('modo').hidden = false; $('modoTxt').textContent = txt + ' ' + fprog(p.s); render(p); }
 function volverGps() { estado.sim = null; $('modo').hidden = true; setSeguir(true); if (estado.gps) render(estado.gps.p); }
@@ -279,7 +301,7 @@ function arrancarGps() {
 function canvas(cv) { const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1; cv.width = r.width * dpr; cv.height = r.height * dpr; const c = cv.getContext('2d'); c.scale(dpr, dpr); return [c, r.width, r.height]; }
 function dibujarActivo() {
   const t = document.querySelector('.tabs .act')?.dataset.t;
-  if (t === 'perfil') dibujarPerfil(); else if (t === 'seccion') dibujarSeccion();
+  if (t === 'perfil') dibujarPerfil(); else if (t === 'seccion') dibujarSeccion(); else if (t === 'registro') window.__visor.onRegistro?.();
 }
 function ejes(c, W, H, x0, x1, z0, z1, pad, fx, fz) {
   c.font = '11px system-ui'; c.fillStyle = '#5a6670'; c.strokeStyle = '#e6eaed'; c.lineWidth = 1;
@@ -298,7 +320,7 @@ function dibujarPerfil() {
   const zs = [...ras, ...ci, ...cd, ...tn].map(p => p[1]).filter(z => z != null); let z0 = Math.min(...zs), z1 = Math.max(...zs); const m = Math.max(.5, (z1 - z0) * .15); z0 -= m; z1 += m;
   const [X, Y] = ejes(c, W, H, a, b, z0, z1, { l: 40, r: 6, t: 8, b: 18 }, x => fprog(x).replace(/\.\d$/, ''), z => z.toFixed(z1 - z0 < 4 ? 1 : 0));
   linea(c, tn, X, Y, '#8a5a2b', 2); linea(c, ci, X, Y, '#1f6fd1', 1.5, [5, 3]); linea(c, cd, X, Y, '#1d8a4e', 1.5, [2, 3]); linea(c, ras, X, Y, '#14191c', 2.5);
-  O.elems.forEach(e => { if (e.prog < a || e.prog > b) return; const d = descElem(e); c.fillStyle = d.c; const z = evPerfil(O.ras, e.prog); c.fillRect(X(e.prog) - 3, Y(z) - 3, 6, 6); });
+  O.elems.forEach(e => { if (e.prog < a || e.prog > b) return; c.fillStyle = colorElem(e); const z = evPerfil(O.ras, e.prog); c.fillRect(X(e.prog) - 3, Y(z) - 3, 6, 6); });
   O.pf.forEach(q => { if (q.prog < a || q.prog > b || Math.abs(q.off) > 60) return; c.fillStyle = '#d23b2a'; c.beginPath(); c.arc(X(q.prog), Y(q.Z), 4, 0, 7); c.fill(); c.fillText(q.id, X(q.prog) + 5, Y(q.Z) - 4); });
   c.strokeStyle = '#d23b2a'; c.lineWidth = 2; c.beginPath(); c.moveTo(X(s), 8); c.lineTo(X(s), H - 18); c.stroke();
   $('pVent').textContent = '±' + v + ' m';
@@ -383,13 +405,14 @@ document.querySelector('.tabs').addEventListener('click', e => {
   $('ficha').classList.remove('min'); requestAnimationFrame(dibujarActivo);
 });
 $('filtros').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { filtro = b.dataset.f; armarListaElems(); } });
-for (const id of ['fElems', 'fProx']) $(id).addEventListener('click', e => { const li = e.target.closest('li[data-prog]'); if (li) irA(+li.dataset.prog, +li.dataset.off, 'elemento en'); });
+for (const id of ['fElems', 'fProx']) $(id).addEventListener('click', e => { const li = e.target.closest('li[data-prog]'); if (!li) return; irA(+li.dataset.prog, +li.dataset.off, 'elemento en'); if (li.dataset.eid) { const el = O.elems.find(x => eid(x) === li.dataset.eid); if (el) window.__visor.onElem?.(el); } });
 $('pMenos').addEventListener('click', () => { estado.ventana = Math.max(50, estado.ventana / 2); dibujarPerfil(); });
 $('pMas').addEventListener('click', () => { estado.ventana = Math.min(4000, estado.ventana * 2); dibujarPerfil(); });
 $('chkPant').addEventListener('change', async e => { try { if (e.target.checked) { wakeLock = await navigator.wakeLock.request('screen'); } else { await wakeLock?.release(); wakeLock = null; } } catch { e.target.checked = false; } });
 document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && $('chkPant').checked) { try { wakeLock = await navigator.wakeLock.request('screen'); } catch {} } });
 addEventListener('resize', () => requestAnimationFrame(dibujarActivo));
 
+Object.defineProperties(window.__visor ||= {}, Object.getOwnPropertyDescriptors({ calcular, proyectar, posDesdeProg, evPerfil, puntoEje, descElem, offElem, eid, ESTADO, fprog, esc, f2, irA, refrescarElems, dbGet, dbPut, dbDel, dbAll, dibujarActivo,
+  grilla: (k, s, o) => grilla(G[k], s, o), get O() { return O; }, get map() { return map; }, get toLL() { return toLL; }, get ultimo() { return ultimo; }, get gps() { return estado.gps; }, get sim() { return estado.sim; } }));
 iniciar();
-window.__visor = { calcular, proyectar, posDesdeProg, evPerfil, grilla: (k, s, o) => grilla(G[k], s, o), get O() { return O; } };
 }

@@ -21,6 +21,7 @@
   <form id="buscar" autocomplete="off">
     <input id="q" type="search" inputmode="search" placeholder="Buscar: 12+500, PF12, alc 15, salto" enterkeyhint="search">
   </form>
+  <button id="btnNueva" class="ic" title="Nueva observación" aria-label="Nueva observación">+</button>
   <button id="btnGps" class="ic on" title="Seguir GPS" aria-label="Seguir GPS">◎</button>
   <button id="btnMenu" class="ic" title="Menú" aria-label="Menú">☰</button>
 </header>
@@ -41,6 +42,7 @@
     <button data-t="perfil">Perfil</button>
     <button data-t="seccion">Sección</button>
     <button data-t="elem">Elementos</button>
+    <button data-t="registro">Registro</button>
   </div>
   <div class="tab" id="t-datos">
     <div class="gridd" id="fDatos"></div>
@@ -56,6 +58,19 @@
     <div class="fig"><canvas id="cvSeccion"></canvas></div>
     <p class="nota">Mirando hacia progresivas crecientes: izquierda a la izquierda. Terreno natural (marrón) y TOP de proyecto (negro). Punto rojo: tu posición.</p>
   </div>
+  <div class="tab" id="t-registro" hidden>
+    <h3>Avance</h3>
+    <div id="rgAvance"></div>
+    <h3>Observaciones</h3>
+    <ul class="lista" id="rgObs"></ul>
+    <h3 class="conbtn">Clima en la obra <button id="btnClima" type="button">Actualizar</button></h3>
+    <div id="rgClima"></div>
+    <form id="formLluvia" class="fila">
+      <label>Pluviómetro <input id="plFecha" type="date"></label>
+      <label>mm <input id="plMm" inputmode="decimal" placeholder="0,0"></label>
+      <button type="submit">Registrar</button>
+    </form>
+  </div>
   <div class="tab" id="t-elem" hidden>
     <div class="filtros" id="filtros"></div>
     <ul class="lista" id="fElems"></ul>
@@ -70,6 +85,12 @@
     <p class="nota" id="tilesEstado">Guarda las imágenes a lo largo de la traza para usarlas sin señal.</p>
     <label class="ancho file">Cargar / reemplazar datos de la obra (.json)
       <input type="file" id="fileObra">
+    </label>
+    <h3>Respaldo</h3>
+    <p class="nota" id="respEstado"></p>
+    <button id="btnExport" class="ancho">Exportar respaldo</button>
+    <label class="ancho file sec">Importar respaldo
+      <input type="file" id="fileResp">
     </label>
     <label class="chk"><input type="checkbox" id="chkPant"> Mantener pantalla encendida</label>
     <p class="nota">Las cotas son de proyecto según la progresiva y la distancia al eje. La altura del GPS no se usa. Precisión horizontal típica del iPhone: ±3 a 5 m.</p>
@@ -90,6 +111,44 @@
 
 <script src="vendor/leaflet.js"></script>
 <script src="vendor/proj4.js"></script>
+<div id="mElem" class="modal" hidden>
+  <div class="caja">
+    <h2 id="meTit"></h2>
+    <p class="sub" id="meSub"></p>
+    <div class="seg" id="meEst"><button type="button" data-st="pend">Pendiente</button><button type="button" data-st="ejec">En ejecución</button><button type="button" data-st="term">Terminado</button></div>
+    <div id="meProt" hidden>
+      <p class="lbl">Protección (gaviones y colchoneta)</p>
+      <div class="seg" id="meEstPro"><button type="button" data-st="pend">Pendiente</button><button type="button" data-st="ejec">En ejecución</button><button type="button" data-st="term">Terminado</button></div>
+    </div>
+    <label class="lbl">Fecha <input type="date" id="meFecha"></label>
+    <label class="lbl">Notas <textarea id="meNota" rows="3" placeholder="Observaciones, cotas medidas, pendientes…"></textarea></label>
+    <div class="fotos" id="meFotos"></div>
+    <label class="ancho file sec">Agregar fotos<input type="file" id="meFile" accept="image/*" multiple></label>
+    <ul class="hist" id="meHist"></ul>
+    <div class="botones"><button id="meCerrar" class="ancho sec" type="button">Cancelar</button><button id="meGuardar" class="ancho" type="button">Guardar</button></div>
+  </div>
+</div>
+
+<div id="mObs" class="modal" hidden>
+  <div class="caja">
+    <h2 id="moTit">Nueva observación</h2>
+    <p class="sub" id="moPos"></p>
+    <div class="fila2">
+      <label class="lbl">Fecha <input type="date" id="moFecha"></label>
+      <label class="lbl">Tipo <select id="moCat"><option>Avance</option><option>Calidad</option><option>Seguridad</option><option>Ambiental</option><option>Inspección</option><option>Interferencia</option><option>Otro</option></select></label>
+    </div>
+    <label class="lbl">Descripción <textarea id="moTxt" rows="4" placeholder="Qué se hizo, qué se observó…"></textarea></label>
+    <div class="fotos" id="moFotos"></div>
+    <label class="ancho file sec">Agregar fotos<input type="file" id="moFile" accept="image/*" multiple></label>
+    <div class="botones"><button id="moCerrar" class="ancho sec" type="button">Cancelar</button><button id="moGuardar" class="ancho" type="button">Guardar</button></div>
+    <div class="botones"><button id="moIr" class="ancho sec" type="button">Ver en el mapa</button><button id="moBorrar" class="ancho peligro" type="button" hidden>Borrar</button></div>
+  </div>
+</div>
+
+<div id="visorFoto" class="modal" hidden><img id="imgGrande" alt="Foto ampliada"></div>
+<div id="aviso" hidden></div>
+
 <script src="app.js"></script>
+<script src="registro.js"></script>
 </body>
 </html>
