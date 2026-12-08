@@ -177,3 +177,5 @@ input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;max-width:1
 .fig .escala{position:absolute;top:2px;right:4px;margin:0;gap:4px;background:rgba(255,255,255,.92);border-radius:10px;padding:2px;box-shadow:0 1px 4px rgba(0,0,0,.15)}
 .fig .escala button{width:38px;height:32px;font-size:20px}.fig .escala span{font-size:13px;font-variant-numeric:tabular-nums;min-width:58px;text-align:center}
 .fig .escala span{padding:4px 8px}
+.fig .escala #exagBtn{width:auto;padding:0 10px;font-size:13px;font-weight:600}
+#cvSeccion{touch-action:none}

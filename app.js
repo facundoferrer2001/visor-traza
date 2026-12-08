@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.8.4';
+const VERSION = '0.8.5';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -391,6 +391,8 @@ function ejes(c, W, H, x0, x1, z0, z1, pad, fx, fz) {
 function niceStep(r) { const p = Math.pow(10, Math.floor(Math.log10(r))), m = r / p; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; }
 function linea(c, pts, X, Y, color, w = 2, dash = []) { c.strokeStyle = color; c.lineWidth = w; c.setLineDash(dash); c.beginPath(); let up = false; pts.forEach(([x, z]) => { if (z == null) { up = false; return; } up ? c.lineTo(X(x), Y(z)) : c.moveTo(X(x), Y(z)); up = true; }); c.stroke(); c.setLineDash([]); }
 const CARMIN = '#960018';
+let EXAG = +(localStorage.getItem('exagV') || 2), SECW = 30;
+function marcarExag() { $('exagTxt').textContent = 'V 1:' + EXAG; }
 function dibujarPerfil() {
   if (!ultimo) return; const [c, W, H] = canvas($('cvPerfil'));
   const s = ultimo.s, v = estado.ventana, a = Math.max(O.staIni, s - v), b = Math.min(O.staFin, s + v), n = 160;
@@ -417,13 +419,15 @@ function dibujarPerfil() {
 }
 function dibujarSeccion() {
   if (!ultimo) return; const [c, W, H] = canvas($('cvSeccion'));
-  const s = ultimo.s; const o0 = G.off0, o1 = G.off0 + (G.noff - 1) * G.doff;
-  const O_ = Array.from({ length: G.noff * 2 - 1 }, (_, i) => o0 + i * G.doff / 2);
+  const s = ultimo.s; const o0 = Math.max(G.off0, -SECW), o1 = Math.min(G.off0 + (G.noff - 1) * G.doff, SECW);
+  const O_ = Array.from({ length: G.noff * 2 - 1 }, (_, i) => G.off0 + i * G.doff / 2).filter(o => o >= o0 - 1e-6 && o <= o1 + 1e-6);
   const tn = O_.map(o => [-o, grilla(G.tn, s, o)]), top = O_.map(o => [-o, grilla(G.top, s, o)]);
   const zs = [...tn, ...top].map(p => p[1]).filter(z => z != null); if (!zs.length) { c.fillText('Sin datos de sección aquí', 20, 30); return; }
-  let z0 = Math.min(...zs), z1 = Math.max(...zs); const m = Math.max(.4, (z1 - z0) * .15); z0 -= m; z1 += m;
+  // exageración vertical fija (1:1 o 1:2): misma escala en metros por píxel, multiplicada en vertical
+  const pad = { l: 40, r: 6, t: 8, b: 18 }, sx = (W - pad.l - pad.r) / (o1 - o0), span = (H - pad.t - pad.b) / (sx * EXAG);
+  const zc = (Math.min(...zs) + Math.max(...zs)) / 2; let z0 = zc - span / 2, z1 = zc + span / 2;
   // eje x: izquierda del camino a la izquierda del dibujo (x = -off)
-  const [X, Y] = ejes(c, W, H, -o1, -o0, z0, z1, { l: 40, r: 6, t: 8, b: 18 }, x => (x < 0 ? 'I ' : x > 0 ? 'D ' : '') + Math.abs(x), z => z.toFixed(1));
+  const [X, Y] = ejes(c, W, H, -o1, -o0, z0, z1, { l: 40, r: 6, t: 8, b: 18 }, x => (x < 0 ? 'I ' : x > 0 ? 'D ' : '') + Math.abs(x), z => z.toFixed(span < 8 ? 1 : 0));
   // relleno entre proyecto y terreno: terraplén verde, desmonte rojo
   for (let i = 0; i < O_.length - 1; i++) {
     const [xa, ta] = top[i], [xb, tb] = top[i + 1], na = tn[i][1], nb = tn[i + 1][1];
@@ -435,7 +439,6 @@ function dibujarSeccion() {
   c.strokeStyle = '#999'; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(X(0), 8); c.lineTo(X(0), H - 18); c.stroke(); c.setLineDash([]);
   const off = ultimo.off; const zp = ultimo.topPos ?? ultimo.tnPos;
   if (Math.abs(off) <= o1 && zp != null) { c.fillStyle = '#d23b2a'; c.beginPath(); c.arc(X(-off), Y(zp), 6, 0, 7); c.fill(); }
-  c.fillStyle = '#14191c'; c.font = '600 12px system-ui'; c.fillText(fprog(s), W - 80, 20);
 }
 
 /* ---------- lista y búsqueda ---------- */
@@ -590,6 +593,18 @@ for (const id of ['fElems']) $(id).addEventListener('click', e => { const li = e
     if (!d.raf) d.raf = requestAnimationFrame(() => { d && (d.raf = 0); if (d?.s != null) simular(posDesdeProg(d.s, 0), 'perfil en'); });
   });
   const fin = e => { P.delete(e.pointerId); if (P.size < 2) pinch = null; if (d?.s != null) simular(posDesdeProg(Math.round(d.s * 10) / 10, 0), 'perfil en'); d = null; };
+  cv.addEventListener('pointerup', fin); cv.addEventListener('pointercancel', fin);
+}
+$('exagBtn').addEventListener('click', () => { EXAG = EXAG === 2 ? 1 : 2; localStorage.setItem('exagV', EXAG); marcarExag(); dibujarSeccion(); });
+marcarExag();
+/* sección: pellizco con dos dedos para ver más o menos ancho (de ±6 a ±30 m) */
+{
+  const cv = $('cvSeccion'), P = new Map(); let pz = null;
+  cv.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
+  const dist = () => { const [a, b] = [...P.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+  cv.addEventListener('pointerdown', e => { P.set(e.pointerId, { x: e.clientX, y: e.clientY }); cv.setPointerCapture(e.pointerId); if (P.size === 2) pz = { d0: dist(), w0: SECW }; });
+  cv.addEventListener('pointermove', e => { if (!P.has(e.pointerId)) return; Object.assign(P.get(e.pointerId), { x: e.clientX, y: e.clientY }); if (pz && P.size === 2) { SECW = Math.max(6, Math.min(30, pz.w0 * pz.d0 / dist())); dibujarSeccion(); } });
+  const fin = e => { P.delete(e.pointerId); if (P.size < 2) pz = null; };
   cv.addEventListener('pointerup', fin); cv.addEventListener('pointercancel', fin);
 }
 $('pMenos').addEventListener('click', () => { estado.ventana = Math.max(50, estado.ventana / 2); dibujarPerfil(); });

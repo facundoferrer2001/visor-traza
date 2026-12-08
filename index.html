@@ -48,8 +48,9 @@
     <p class="nota">Deslizá el perfil con un dedo para recorrer la traza y pellizcá con dos para cambiar la escala. Terreno natural en el eje (marrón), rasante (rojo carmín), fondos de cuneta izq. (azul) y der. (verde). Línea roja: tu posición.</p>
   </div>
   <div class="tab" id="t-seccion" hidden>
-    <div class="fig"><canvas id="cvSeccion"></canvas></div>
-    <p class="nota">Mirando hacia progresivas crecientes: izquierda a la izquierda. Terreno natural (marrón) y rasante / TOP de proyecto (rojo carmín). Terraplén en verde, desmonte en rojo. Punto rojo: tu posición.</p>
+    <div class="fig"><canvas id="cvSeccion"></canvas>
+      <div class="ctl escala"><button id="exagBtn" type="button" title="Exageración vertical: tocá para cambiar entre 1:1 y 1:2"><span id="exagTxt">V 1:2</span></button></div></div>
+    <p class="nota">Mirando hacia progresivas crecientes: izquierda a la izquierda. Terreno natural (marrón) y rasante / TOP de proyecto (rojo carmín). Terraplén en verde, desmonte en rojo. Arriba a la derecha cambiás la exageración vertical entre 1:1 y 1:2; pellizcá con dos dedos para ver más o menos ancho. Punto rojo: tu posición.</p>
   </div>
   <div class="tab" id="t-registro" hidden>
     <h3 class="conbtn">Avance <button id="btnAvance" type="button">Cómputo y avance</button></h3>
