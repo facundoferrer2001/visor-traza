@@ -1,0 +1,395 @@
+/* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
+{
+const VERSION = '0.1.0';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
+const fprog = s => { if (s == null || isNaN(s)) return '—'; const neg = s < 0; s = Math.abs(s); const km = Math.floor(s / 1000); const m = s - km * 1000; return (neg ? '-' : '') + km + '+' + (m < 10 ? '00' : m < 100 ? '0' : '') + m.toFixed(1); };
+const fdist = d => Math.abs(d) >= 1000 ? (d / 1000).toFixed(2) + ' km' : Math.round(d) + ' m';
+
+let O = null;            // datos de obra
+let AX = null;           // eje: Float64Array E,N,S intercalados
+let NA = 0;
+let BUCK = null;         // índice espacial
+let G = null;            // grillas TN/TOP
+let toLL = null, toEN = null;
+let map, ejeLayer, userMk, accCircle, viewMk;
+let estado = { gps: null, sim: null, seguir: true, ventana: 250 };
+let ultimo = null;       // último cálculo de posición
+let wakeLock = null;
+
+/* ---------- almacenamiento (IndexedDB) ---------- */
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('visor-traza', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function kvGet(k) { try { const db = await idb(); return await new Promise((res) => { const t = db.transaction('kv').objectStore('kv').get(k); t.onsuccess = () => res(t.result); t.onerror = () => res(null); }); } catch { return null; } }
+async function kvSet(k, v) { try { const db = await idb(); await new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); } catch (e) { console.warn(e); } }
+
+/* ---------- carga de datos ---------- */
+async function iniciar() {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  let txt = await kvGet('obra');
+  if (!txt) {
+    try { const r = await fetch('data/obra.json', { cache: 'no-cache' }); if (r.ok) txt = await r.text(); } catch {}
+  }
+  if (!txt) { $('cargaMsg').textContent = 'Todavía no hay datos de obra en este teléfono. Elegí el archivo obra.json (desde Archivos, iCloud o AirDrop). Queda guardado y funciona sin señal.'; $('cargaFile').hidden = false; return; }
+  try { usarObra(JSON.parse(txt)); $('carga').hidden = true; } catch (e) { $('cargaMsg').textContent = 'El archivo de datos no es válido: ' + e.message; $('cargaFile').hidden = false; }
+}
+async function leerArchivo(ev) {
+  const f = ev.target.files[0]; if (!f) return;
+  const txt = await f.text();
+  try { const o = JSON.parse(txt); if (!o.axis || !o.ras) throw new Error('faltan eje o rasante'); await kvSet('obra', txt); location.reload(); }
+  catch (e) { alertar('Archivo no válido: ' + e.message); }
+}
+function alertar(m) { $('cargaMsg').textContent = m; $('carga').hidden = false; $('cargaFile').hidden = false; }
+
+function b64i16(s) { const b = atob(s); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Int16Array(u.buffer); }
+
+function usarObra(o) {
+  O = o;
+  proj4.defs('OBRA', o.crs);
+  const tr = proj4('OBRA', 'EPSG:4326');
+  toLL = (E, N) => { const p = tr.forward([E, N]); return [p[1], p[0]]; };
+  toEN = (lat, lon) => tr.inverse([lon, lat]);
+  NA = o.axis.length; AX = new Float64Array(NA * 3);
+  o.axis.forEach((p, i) => { AX[i * 3] = p[0] + o.E0; AX[i * 3 + 1] = p[1] + o.N0; AX[i * 3 + 2] = p[2]; });
+  // índice espacial: celdas de 100 m con los segmentos que las tocan
+  BUCK = new Map(); const C = 100;
+  for (let i = 0; i < NA - 1; i++) {
+    const x1 = AX[i * 3], y1 = AX[i * 3 + 1], x2 = AX[i * 3 + 3], y2 = AX[i * 3 + 4];
+    for (let cx = Math.floor(Math.min(x1, x2) / C); cx <= Math.floor(Math.max(x1, x2) / C); cx++)
+      for (let cy = Math.floor(Math.min(y1, y2) / C); cy <= Math.floor(Math.max(y1, y2) / C); cy++) {
+        const k = cx + ',' + cy; if (!BUCK.has(k)) BUCK.set(k, []); BUCK.get(k).push(i);
+      }
+  }
+  const g = o.grid; G = { ...g, tn: b64i16(g.tn), top: b64i16(g.top) };
+  // cunetas: completar offsets faltantes con el más cercano detectado (aprox.)
+  G.cunF = [0, 1].map(side => {
+    const a = g.cun.map(c => c[side]); const out = new Array(a.length);
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] != null) { out[i] = [a[i], false]; continue; }
+      let v = null; for (let d = 1; d <= 50 && v == null; d++) { if (a[i - d] != null) v = a[i - d]; else if (a[i + d] != null) v = a[i + d]; }
+      out[i] = [v, true];
+    }
+    return out;
+  });
+  // elementos: asociar protecciones a su alcantarilla
+  const prot = o.el.filter(e => e.k === 'pro');
+  o.el.forEach(e => { if (e.k === 'alc' && e.lado == null) e.prot = prot.find(p => Math.abs(p.prog - e.prog) < 1); });
+  O.elems = o.el.filter(e => e.k !== 'pro');
+  $('mObra').textContent = o.nombre + ' · eje ' + o.eje + ' · ' + fprog(o.staIni) + ' a ' + fprog(o.staFin);
+  $('mVer').textContent = 'Versión ' + VERSION;
+  armarMapa(); armarListaElems(); arrancarGps();
+  render(posDesdeProg(o.staIni + 100, 0));
+}
+
+/* ---------- geometría ---------- */
+function proyectar(E, N) {
+  const C = 100, cx = Math.floor(E / C), cy = Math.floor(N / C);
+  let cand = new Set();
+  for (let r = 1; r <= 3 && cand.size === 0; r++)
+    for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) { const b = BUCK.get((cx + dx) + ',' + (cy + dy)); if (b) b.forEach(i => cand.add(i)); }
+  if (cand.size === 0) cand = { forEach: f => { for (let i = 0; i < NA - 1; i++) f(i); } };
+  let best = null;
+  cand.forEach(i => {
+    const x1 = AX[i * 3], y1 = AX[i * 3 + 1], s1 = AX[i * 3 + 2], x2 = AX[i * 3 + 3], y2 = AX[i * 3 + 4], s2 = AX[i * 3 + 5];
+    const dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy; if (!L2) return;
+    let t = ((E - x1) * dx + (N - y1) * dy) / L2; const tc = Math.max(0, Math.min(1, t));
+    const px = x1 + tc * dx, py = y1 + tc * dy, d = Math.hypot(E - px, N - py);
+    if (!best || d < best.d) { const side = (dx * (N - y1) - dy * (E - x1)) > 0 ? 1 : -1; best = { d, s: s1 + tc * (s2 - s1), off: d * side, fuera: (i === 0 && t < 0) || (i === NA - 2 && t > 1) }; }
+  });
+  return best;
+}
+function puntoEje(s, off = 0) {
+  let lo = 0, hi = NA - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (AX[m * 3 + 2] <= s) lo = m; else hi = m; }
+  const i = Math.min(lo, NA - 2);
+  const x1 = AX[i * 3], y1 = AX[i * 3 + 1], s1 = AX[i * 3 + 2], x2 = AX[i * 3 + 3], y2 = AX[i * 3 + 4], s2 = AX[i * 3 + 5];
+  const f = (s - s1) / (s2 - s1), L = Math.hypot(x2 - x1, y2 - y1), nx = -(y2 - y1) / L, ny = (x2 - x1) / L;
+  return [x1 + f * (x2 - x1) + off * nx, y1 + f * (y2 - y1) + off * ny];
+}
+function evPerfil(v, s) {
+  if (!v || s < v[0][0] || s > v[v.length - 1][0]) return null;
+  for (let i = 1; i < v.length - 1; i++) {
+    const [st, z, L] = v[i];
+    if (L && s >= st - L / 2 && s <= st + L / 2) {
+      const g1 = (z - v[i - 1][1]) / (st - v[i - 1][0]), g2 = (v[i + 1][1] - z) / (v[i + 1][0] - st), x = s - (st - L / 2);
+      return z - g1 * L / 2 + g1 * x + (g2 - g1) * x * x / (2 * L);
+    }
+  }
+  for (let i = 0; i < v.length - 1; i++) if (v[i][0] <= s && s <= v[i + 1][0]) return v[i][1] + (s - v[i][0]) * (v[i + 1][1] - v[i][1]) / (v[i + 1][0] - v[i][0]);
+  return null;
+}
+const pend = (v, s) => { const a = evPerfil(v, s - 5), b = evPerfil(v, s + 5); return a == null || b == null ? null : (b - a) / 10 * 100; };
+// valor de grilla (cota absoluta) en progresiva s y offset off (+ izq)
+function grilla(arr, s, off) {
+  const fi = (s - G.s0) / G.ds, fj = (off - G.off0) / G.doff;
+  const i0 = Math.floor(fi), j0 = Math.floor(fj);
+  if (i0 < 0 || i0 >= G.n - 1 || j0 < 0 || j0 >= G.noff - 1) return null;
+  const ti = fi - i0, tj = fj - j0; let acc = 0, w = 0;
+  for (const [di, dj, ww] of [[0, 0, (1 - ti) * (1 - tj)], [1, 0, ti * (1 - tj)], [0, 1, (1 - ti) * tj], [1, 1, ti * tj]]) {
+    const v = arr[(i0 + di) * G.noff + j0 + dj]; if (v === -32768 || ww === 0) continue;
+    const zr = evPerfil(O.ras, G.s0 + (i0 + di) * G.ds); if (zr == null) continue;
+    acc += ww * (zr + v / 100); w += ww;
+  }
+  return w > 0.5 ? acc / w : null;
+}
+function cunOff(side, s) { const i = Math.round((s - G.s0) / G.ds); const c = G.cunF[side][Math.max(0, Math.min(G.n - 1, i))]; return c; }
+
+function posDesdeProg(s, off) { const [E, N] = puntoEje(s, off); return { E, N, s, off, d: Math.abs(off), fuera: false }; }
+
+/* ---------- cálculo de la ficha ---------- */
+function calcular(p) {
+  const s = p.s, off = p.off;
+  const r = { ...p };
+  r.ras = evPerfil(O.ras, s); r.pend = pend(O.ras, s);
+  r.cunI = evPerfil(O.cunI, s); r.cunD = evPerfil(O.cunD, s);
+  r.cunIo = cunOff(0, s); r.cunDo = cunOff(1, s);
+  r.tnPos = grilla(G.tn, s, off); r.topPos = grilla(G.top, s, off);
+  r.tnEje = grilla(G.tn, s, 0);
+  if (r.topPos != null && r.tnPos != null) { r.cr = r.topPos - r.tnPos; r.crDonde = 'en tu posición'; }
+  else if (r.ras != null && r.tnEje != null) { r.cr = r.ras - r.tnEje; r.crDonde = 'en el eje'; }
+  let pf = null;
+  O.pf.forEach(q => { const d = Math.hypot(q.E - p.E, q.N - p.N); if (!pf || d < pf.d) pf = { ...q, d }; });
+  r.pf = pf;
+  r.prox = O.elems.map(e => ({ e, ds: e.prog - s })).filter(x => x.ds > -60).sort((a, b) => a.ds - b.ds).slice(0, 6);
+  return r;
+}
+
+/* ---------- render ---------- */
+function dato(l, v, u = '') { return `<div class="dato"><div class="l">${esc(l)}</div><div class="v">${v}${u ? ' <small>' + esc(u) + '</small>' : ''}</div></div>`; }
+function render(p) {
+  if (!O || !p) return;
+  const r = calcular(p); ultimo = r;
+  $('fProg').textContent = fprog(r.s);
+  const lado = r.d < 0.3 ? 'Sobre el eje' : (r.off > 0 ? 'Izquierda ' : 'Derecha ') + f2(r.d, 1) + ' m del eje';
+  let sub = lado;
+  if (r.fuera) sub += ' · fuera del tramo';
+  if (estado.sim == null && estado.gps) sub += ' · GPS ±' + Math.round(estado.gps.acc) + ' m';
+  $('fLado').textContent = sub;
+  const crb = $('fCR');
+  if (r.cr != null && r.d < 40) {
+    const c = r.cr; crb.className = 'cr ' + (Math.abs(c) < 0.02 ? '' : c > 0 ? 'relleno' : 'corte');
+    crb.innerHTML = `<span class="crv">${Math.abs(c) < 0.02 ? '0.00' : (c > 0 ? 'R ' : 'C ') + f2(Math.abs(c))} m</span><span class="crl">${c > 0 ? 'relleno' : 'corte'} ${esc(r.crDonde)}</span>`;
+  } else { crb.className = 'cr'; crb.innerHTML = '<span class="crv">—</span><span class="crl">corte/relleno</span>'; }
+  const ci = r.cunIo, cd = r.cunDo;
+  const cunTxt = (z, o) => z == null ? '—' : f2(z) + (o && o[0] != null ? ` <small>${o[1] ? '≈' : ''}${o[0]} m</small>` : '');
+  $('fDatos').innerHTML =
+    dato('Cota rasante (eje)', f2(r.ras, 3)) +
+    dato('Pendiente rasante', r.pend == null ? '—' : (r.pend > 0 ? '+' : '') + f2(r.pend) , '%') +
+    dato('Cota proyecto aquí (TOP)', f2(r.topPos, 2)) +
+    dato('Terreno natural aquí', f2(r.tnPos, 2)) +
+    dato('Fondo cuneta izq.', cunTxt(r.cunI, ci)) +
+    dato('Fondo cuneta der.', cunTxt(r.cunD, cd)) +
+    dato('Terreno natural (eje)', f2(r.tnEje, 2)) +
+    dato('PF más cercano', r.pf ? esc(r.pf.id) + ` <small>${fdist(r.pf.d)} · Z ${f2(r.pf.Z, 3)}</small>` : '—');
+  $('fProx').innerHTML = r.prox.length ? r.prox.map(x => itemElem(x.e, x.ds)).join('') : '<li><span class="t">No hay más elementos adelante.</span></li>';
+  // marcador
+  const ll = toLL(p.E, p.N);
+  if (estado.sim != null) { viewMk.setLatLng(ll).addTo(map); } else if (map.hasLayer(viewMk)) map.removeLayer(viewMk);
+  if (estado.seguir || estado.sim != null) map.panTo(ll, { animate: true });
+  dibujarActivo();
+}
+function descElem(e) {
+  if (e.k === 'alc') {
+    const t = e.tipo === 'Transversal' ? 'Alcantarilla transversal' : 'Alcantarilla longitudinal ' + (e.lado === 'I' ? 'izq.' : 'der.');
+    const dim = e.sec && e.sec.startsWith('Caño') ? e.sec : `${e.sec}${e.L ? ' ' + e.L.toFixed(2) + (e.H ? '×' + e.H.toFixed(2) : '') : ''}`;
+    let x = `${e.cant > 1 ? e.cant + ' × ' : ''}${dim} · L ${e.lon ?? '—'} m · ${e.estado}`;
+    if (e.ci != null) x += ` · CD ${f2(e.ci)}${e.ce != null ? ' → ' + f2(e.ce) : ''}`;
+    if (e.prot) x += ` · protección: gaviones ${e.prot.gav?.vol ?? '—'} m³, colchoneta ${e.prot.col?.sup ?? '—'} m²`;
+    return { t: `${t} N° ${e.n}`, x, c: e.tipo === 'Transversal' ? '#e8590c' : '#7048e8' };
+  }
+  if (e.k === 'sal') return { t: `Salto H=${f2(e.H)} m · cuneta der.`, x: `Gaviones ${e.gav?.vol ?? '—'} m³ · colchoneta ${e.col?.sup ?? '—'} m²`, c: '#0c8599' };
+  return { t: e.obra, x: '', c: '#666' };
+}
+function itemElem(e, ds) {
+  const d = descElem(e);
+  const dd = ds == null ? fprog(e.prog) : (Math.abs(ds) < 5 ? 'aquí' : (ds > 0 ? '+' : '−') + fdist(Math.abs(ds)));
+  return `<li class="click" data-prog="${e.prog}" data-off="${offElem(e)}"><span class="d">${esc(dd)}</span><span class="t"><span class="tag" style="background:${d.c}"></span><b>${esc(d.t)}</b> · ${esc(fprog(e.prog))}<br>${esc(d.x)}</span></li>`;
+}
+function offElem(e) {
+  if (e.k === 'sal') { const c = cunOff(1, e.prog); return -(c[0] ?? 11); }
+  if (e.k === 'alc' && e.lado) { const c = cunOff(e.lado === 'I' ? 0 : 1, e.prog); return (e.lado === 'I' ? 1 : -1) * (c[0] ?? 11); }
+  return 0;
+}
+
+/* ---------- mapa ---------- */
+function armarMapa() {
+  map = L.map('map', { zoomControl: false, attributionControl: true, maxZoom: 20 });
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 20, attribution: 'Imágenes © Esri, Maxar, Earthstar Geographics' }).addTo(map);
+  const lls = []; for (let i = 0; i < NA; i += 3) lls.push(toLL(AX[i * 3], AX[i * 3 + 1])); lls.push(toLL(AX[(NA - 1) * 3], AX[(NA - 1) * 3 + 1]));
+  L.polyline(lls, { color: '#000', weight: 7, opacity: .45 }).addTo(map);
+  ejeLayer = L.polyline(lls, { color: '#f2c230', weight: 3.5 }).addTo(map);
+  // bordes de cuneta (aprox.) y km
+  const km = L.layerGroup().addTo(map), hm = L.layerGroup();
+  for (let s = Math.ceil(O.staIni / 100) * 100; s <= O.staFin; s += 100) {
+    const k = s % 1000 === 0;
+    const a = toLL(...puntoEje(s, 6)), b = toLL(...puntoEje(s, -6));
+    L.polyline([a, b], { color: '#fff', weight: k ? 3 : 1.5, opacity: .9 }).addTo(k ? km : hm);
+    if (k) L.marker(toLL(...puntoEje(s, 22)), { icon: L.divIcon({ className: 'kmlbl', html: `<span>${s / 1000}+000</span>`, iconSize: [0, 0] }), interactive: false }).addTo(km);
+  }
+  map.on('zoomend', () => { if (map.getZoom() >= 16) hm.addTo(map); else map.removeLayer(hm); });
+  // PF
+  O.pf.forEach(q => L.circleMarker(toLL(q.E, q.N), { radius: 6, color: '#fff', weight: 2, fillColor: '#d23b2a', fillOpacity: 1 })
+    .bindPopup(`<b>${esc(q.id)}</b><br>Z ${f2(q.Z, 3)}<br>Prog. ${esc(fprog(q.prog))} · ${q.off > 0 ? 'izq.' : 'der.'} ${f2(Math.abs(q.off), 1)} m`).addTo(map));
+  // elementos
+  O.elems.forEach(e => {
+    const d = descElem(e); const pop = `<b>${esc(d.t)}</b><br>${esc(fprog(e.prog))}<br>${esc(d.x)}`;
+    if (e.k === 'alc' && e.tipo === 'Transversal') {
+      const ji = e.ji ?? 8, jd = e.jd ?? 8;
+      L.polyline([toLL(...puntoEje(e.prog, ji)), toLL(...puntoEje(e.prog, -jd))], { color: d.c, weight: 6, opacity: e.estado === 'Existente' ? .5 : 1, dashArray: e.estado === 'Existente' ? '4 4' : null }).bindPopup(pop).addTo(map);
+    } else {
+      const o = offElem(e);
+      const l2 = e.k === 'alc' ? (e.lon ?? 10) / 2 : 0;
+      if (l2) L.polyline([toLL(...puntoEje(e.prog - l2, o)), toLL(...puntoEje(e.prog + l2, o))], { color: d.c, weight: 6 }).bindPopup(pop).addTo(map);
+      L.circleMarker(toLL(...puntoEje(e.prog, o)), { radius: 5, color: '#fff', weight: 1.5, fillColor: d.c, fillOpacity: 1 }).bindPopup(pop).addTo(map);
+    }
+  });
+  accCircle = L.circle([0, 0], { radius: 1, color: '#1f6fd1', weight: 1, fillOpacity: .12, interactive: false });
+  userMk = L.circleMarker([0, 0], { radius: 8, color: '#fff', weight: 3, fillColor: '#1f6fd1', fillOpacity: 1, interactive: false });
+  viewMk = L.circleMarker([0, 0], { radius: 8, color: '#000', weight: 3, fillColor: '#f2c230', fillOpacity: 1, interactive: false });
+  map.fitBounds(ejeLayer.getBounds(), { padding: [20, 20] });
+  map.on('dragstart', () => { if (estado.seguir) setSeguir(false); });
+  map.on('click', ev => { const [E, N] = toEN(ev.latlng.lat, ev.latlng.lng); const p = proyectar(E, N); if (!p) return; simular({ E, N, ...p }, 'punto tocado'); });
+}
+function setSeguir(v) { estado.seguir = v; $('btnGps').classList.toggle('on', v); }
+function simular(p, txt) { estado.sim = p; setSeguir(false); $('modo').hidden = false; $('modoTxt').textContent = txt + ' ' + fprog(p.s); render(p); }
+function volverGps() { estado.sim = null; $('modo').hidden = true; setSeguir(true); if (estado.gps) render(estado.gps.p); }
+
+/* ---------- GPS ---------- */
+function arrancarGps() {
+  if (!('geolocation' in navigator)) { $('fLado').textContent = 'Este navegador no da GPS.'; return; }
+  navigator.geolocation.watchPosition(pos => {
+    const { latitude, longitude, accuracy } = pos.coords;
+    const [E, N] = toEN(latitude, longitude); const pr = proyectar(E, N);
+    const p = { E, N, ...pr };
+    estado.gps = { p, acc: accuracy, t: pos.timestamp };
+    const ll = [latitude, longitude];
+    userMk.setLatLng(ll).addTo(map); accCircle.setLatLng(ll).setRadius(accuracy).addTo(map);
+    if (estado.sim == null) render(p);
+  }, err => { if (estado.sim == null) $('fLado').textContent = err.code === 1 ? 'Permiso de ubicación denegado. Activalo en Ajustes › Privacidad › Localización › Safari.' : 'Sin señal GPS todavía…'; },
+  { enableHighAccuracy: true, maximumAge: 1000, timeout: 30000 });
+}
+
+/* ---------- perfil y sección ---------- */
+function canvas(cv) { const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1; cv.width = r.width * dpr; cv.height = r.height * dpr; const c = cv.getContext('2d'); c.scale(dpr, dpr); return [c, r.width, r.height]; }
+function dibujarActivo() {
+  const t = document.querySelector('.tabs .act')?.dataset.t;
+  if (t === 'perfil') dibujarPerfil(); else if (t === 'seccion') dibujarSeccion();
+}
+function ejes(c, W, H, x0, x1, z0, z1, pad, fx, fz) {
+  c.font = '11px system-ui'; c.fillStyle = '#5a6670'; c.strokeStyle = '#e6eaed'; c.lineWidth = 1;
+  const X = v => pad.l + (v - x0) / (x1 - x0) * (W - pad.l - pad.r), Y = z => H - pad.b - (z - z0) / (z1 - z0) * (H - pad.t - pad.b);
+  const stepZ = niceStep((z1 - z0) / 4); for (let z = Math.ceil(z0 / stepZ) * stepZ; z <= z1; z += stepZ) { c.beginPath(); c.moveTo(pad.l, Y(z)); c.lineTo(W - pad.r, Y(z)); c.stroke(); c.fillText(fz(z), 2, Y(z) + 4); }
+  const stepX = niceStep((x1 - x0) / 4); c.textAlign = 'center'; for (let x = Math.ceil(x0 / stepX) * stepX; x <= x1; x += stepX) { c.beginPath(); c.moveTo(X(x), pad.t); c.lineTo(X(x), H - pad.b); c.stroke(); c.fillText(fx(x), X(x), H - 4); } c.textAlign = 'start';
+  return [X, Y];
+}
+function niceStep(r) { const p = Math.pow(10, Math.floor(Math.log10(r))), m = r / p; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; }
+function linea(c, pts, X, Y, color, w = 2, dash = []) { c.strokeStyle = color; c.lineWidth = w; c.setLineDash(dash); c.beginPath(); let up = false; pts.forEach(([x, z]) => { if (z == null) { up = false; return; } up ? c.lineTo(X(x), Y(z)) : c.moveTo(X(x), Y(z)); up = true; }); c.stroke(); c.setLineDash([]); }
+function dibujarPerfil() {
+  if (!ultimo) return; const [c, W, H] = canvas($('cvPerfil'));
+  const s = ultimo.s, v = estado.ventana, a = Math.max(O.staIni, s - v), b = Math.min(O.staFin, s + v), n = 160;
+  const S = Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
+  const ras = S.map(x => [x, evPerfil(O.ras, x)]), ci = S.map(x => [x, evPerfil(O.cunI, x)]), cd = S.map(x => [x, evPerfil(O.cunD, x)]), tn = S.map(x => [x, grilla(G.tn, x, 0)]);
+  const zs = [...ras, ...ci, ...cd, ...tn].map(p => p[1]).filter(z => z != null); let z0 = Math.min(...zs), z1 = Math.max(...zs); const m = Math.max(.5, (z1 - z0) * .15); z0 -= m; z1 += m;
+  const [X, Y] = ejes(c, W, H, a, b, z0, z1, { l: 40, r: 6, t: 8, b: 18 }, x => fprog(x).replace(/\.\d$/, ''), z => z.toFixed(z1 - z0 < 4 ? 1 : 0));
+  linea(c, tn, X, Y, '#8a5a2b', 2); linea(c, ci, X, Y, '#1f6fd1', 1.5, [5, 3]); linea(c, cd, X, Y, '#1d8a4e', 1.5, [2, 3]); linea(c, ras, X, Y, '#14191c', 2.5);
+  O.elems.forEach(e => { if (e.prog < a || e.prog > b) return; const d = descElem(e); c.fillStyle = d.c; const z = evPerfil(O.ras, e.prog); c.fillRect(X(e.prog) - 3, Y(z) - 3, 6, 6); });
+  O.pf.forEach(q => { if (q.prog < a || q.prog > b || Math.abs(q.off) > 60) return; c.fillStyle = '#d23b2a'; c.beginPath(); c.arc(X(q.prog), Y(q.Z), 4, 0, 7); c.fill(); c.fillText(q.id, X(q.prog) + 5, Y(q.Z) - 4); });
+  c.strokeStyle = '#d23b2a'; c.lineWidth = 2; c.beginPath(); c.moveTo(X(s), 8); c.lineTo(X(s), H - 18); c.stroke();
+  $('pVent').textContent = '±' + v + ' m';
+}
+function dibujarSeccion() {
+  if (!ultimo) return; const [c, W, H] = canvas($('cvSeccion'));
+  const s = ultimo.s; const o0 = G.off0, o1 = G.off0 + (G.noff - 1) * G.doff;
+  const O_ = Array.from({ length: G.noff * 2 - 1 }, (_, i) => o0 + i * G.doff / 2);
+  const tn = O_.map(o => [-o, grilla(G.tn, s, o)]), top = O_.map(o => [-o, grilla(G.top, s, o)]);
+  const zs = [...tn, ...top].map(p => p[1]).filter(z => z != null); if (!zs.length) { c.fillText('Sin datos de sección aquí', 20, 30); return; }
+  let z0 = Math.min(...zs), z1 = Math.max(...zs); const m = Math.max(.4, (z1 - z0) * .15); z0 -= m; z1 += m;
+  // eje x: izquierda del camino a la izquierda del dibujo (x = -off)
+  const [X, Y] = ejes(c, W, H, -o1, -o0, z0, z1, { l: 40, r: 6, t: 8, b: 18 }, x => (x < 0 ? 'I ' : x > 0 ? 'D ' : '') + Math.abs(x), z => z.toFixed(1));
+  linea(c, tn, X, Y, '#8a5a2b', 2); linea(c, top, X, Y, '#14191c', 2.5);
+  c.strokeStyle = '#999'; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(X(0), 8); c.lineTo(X(0), H - 18); c.stroke(); c.setLineDash([]);
+  const off = ultimo.off; const zp = ultimo.topPos ?? ultimo.tnPos;
+  if (Math.abs(off) <= o1 && zp != null) { c.fillStyle = '#d23b2a'; c.beginPath(); c.arc(X(-off), Y(zp), 6, 0, 7); c.fill(); }
+  c.fillStyle = '#14191c'; c.font = '600 12px system-ui'; c.fillText(fprog(s), W - 80, 20);
+}
+
+/* ---------- lista y búsqueda ---------- */
+let filtro = 'todos';
+function armarListaElems() {
+  const F = [['todos', 'Todos'], ['T', 'Transversales'], ['L', 'Longitudinales'], ['sal', 'Saltos'], ['pf', 'PF']];
+  $('filtros').innerHTML = F.map(([k, t]) => `<button data-f="${k}" class="${k === filtro ? 'act' : ''}">${t}</button>`).join('');
+  let items;
+  if (filtro === 'pf') items = O.pf.map(q => `<li class="click" data-prog="${q.prog}" data-off="${q.off}"><span class="d">${esc(fprog(q.prog))}</span><span class="t"><span class="tag" style="background:#d23b2a"></span><b>${esc(q.id)}</b> · Z ${f2(q.Z, 3)} · ${q.off > 0 ? 'izq.' : 'der.'} ${f2(Math.abs(q.off), 1)} m</span></li>`).join('');
+  else items = O.elems.filter(e => filtro === 'todos' || (filtro === 'sal' ? e.k === 'sal' : e.k === 'alc' && e.tipo[0] === filtro)).map(e => itemElem(e)).join('');
+  $('fElems').innerHTML = items;
+}
+function buscar(q) {
+  q = q.trim().toLowerCase(); if (!q) return;
+  let m;
+  if ((m = q.match(/^(-?\d+)\s*\+\s*(\d+(?:[.,]\d+)?)$/))) return irA(+m[1] * 1000 + +m[2].replace(',', '.'), 0, 'progresiva');
+  if ((m = q.match(/^pf\s*(\w+)$/))) { const p = O.pf.find(x => x.id.toLowerCase() === 'pf' + m[1]); if (p) return irA(p.prog, p.off, p.id); }
+  if ((m = q.match(/^(?:alc|n|#)\D*(\d+)$/))) { const e = O.elems.find(x => x.k === 'alc' && x.n === +m[1]); if (e) return irA(e.prog, offElem(e), 'alcantarilla N° ' + e.n); }
+  if (q.startsWith('salto')) { const sigue = O.elems.filter(e => e.k === 'sal').find(e => e.prog > (ultimo?.s ?? -1e9) + 1) || O.elems.find(e => e.k === 'sal'); if (sigue) return irA(sigue.prog, offElem(sigue), 'salto'); }
+  const p = O.pf.find(x => x.id.toLowerCase() === q); if (p) return irA(p.prog, p.off, p.id);
+  if ((m = q.match(/^-?\d+(?:[.,]\d+)?$/))) return irA(+q.replace(',', '.'), 0, 'progresiva');
+  $('modo').hidden = false; $('modoTxt').textContent = 'sin resultados para "' + q + '"';
+}
+function irA(s, off, txt) { s = Math.max(O.staIni, Math.min(O.staFin, s)); const p = posDesdeProg(s, off); simular(p, txt); map.setView(toLL(p.E, p.N), Math.max(map.getZoom(), 17)); $('q').blur(); }
+
+/* ---------- descarga de teselas ---------- */
+function teselas() {
+  const set = new Set(); const lat2y = (lat, z) => Math.floor((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * 2 ** z), lon2x = (lon, z) => Math.floor((lon + 180) / 360 * 2 ** z);
+  for (let s = O.staIni; s <= O.staFin; s += 20) for (const off of [-120, -60, 0, 60, 120]) {
+    const [la, lo] = toLL(...puntoEje(s, off));
+    for (let z = 12; z <= 18; z++) set.add(`${z}/${lat2y(la, z)}/${lon2x(lo, z)}`);
+  }
+  return [...set];
+}
+async function bajarTeselas() {
+  const T = teselas(); const btn = $('btnTiles'); btn.disabled = true; let ok = 0, err = 0;
+  const cache = await caches.open('teselas-v1');
+  const cola = T.slice(); const trab = async () => {
+    while (cola.length) {
+      const t = cola.shift(); const url = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/' + t;
+      try { if (!(await cache.match(url))) { const r = await fetch(url, { mode: 'cors' }); if (r.ok) await cache.put(url, r); else err++; } ok++; } catch { err++; }
+      $('tilesEstado').textContent = `Descargando ${ok + err} de ${T.length} imágenes…`;
+    }
+  };
+  await Promise.all([trab(), trab(), trab(), trab()]);
+  $('tilesEstado').textContent = `Listo: ${ok} imágenes guardadas${err ? ` (${err} con error, probá de nuevo)` : ''}. El mapa funciona sin señal en zoom 12 a 18.`;
+  btn.disabled = false;
+}
+
+/* ---------- eventos ---------- */
+$('fileObra').addEventListener('change', leerArchivo);
+$('fileObra2').addEventListener('change', leerArchivo);
+$('buscar').addEventListener('submit', e => { e.preventDefault(); buscar($('q').value); });
+$('btnGps').addEventListener('click', () => { if (estado.sim != null) volverGps(); else { setSeguir(!estado.seguir); if (estado.seguir && estado.gps) map.setView(toLL(estado.gps.p.E, estado.gps.p.N), Math.max(map.getZoom(), 17)); } });
+$('volverGps').addEventListener('click', volverGps);
+$('btnMenu').addEventListener('click', () => $('menu').hidden = false);
+$('cerrarMenu').addEventListener('click', () => $('menu').hidden = true);
+$('btnTiles').addEventListener('click', bajarTeselas);
+$('tirador').addEventListener('click', () => { $('ficha').classList.toggle('min'); setTimeout(() => map && map.invalidateSize(), 250); });
+document.querySelector('.tabs').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('act', x === b));
+  document.querySelectorAll('.tab').forEach(t => t.hidden = t.id !== 't-' + b.dataset.t);
+  $('ficha').classList.remove('min'); requestAnimationFrame(dibujarActivo);
+});
+$('filtros').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { filtro = b.dataset.f; armarListaElems(); } });
+for (const id of ['fElems', 'fProx']) $(id).addEventListener('click', e => { const li = e.target.closest('li[data-prog]'); if (li) irA(+li.dataset.prog, +li.dataset.off, 'elemento en'); });
+$('pMenos').addEventListener('click', () => { estado.ventana = Math.max(50, estado.ventana / 2); dibujarPerfil(); });
+$('pMas').addEventListener('click', () => { estado.ventana = Math.min(4000, estado.ventana * 2); dibujarPerfil(); });
+$('chkPant').addEventListener('change', async e => { try { if (e.target.checked) { wakeLock = await navigator.wakeLock.request('screen'); } else { await wakeLock?.release(); wakeLock = null; } } catch { e.target.checked = false; } });
+document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && $('chkPant').checked) { try { wakeLock = await navigator.wakeLock.request('screen'); } catch {} } });
+addEventListener('resize', () => requestAnimationFrame(dibujarActivo));
+
+iniciar();
+window.__visor = { calcular, proyectar, posDesdeProg, evPerfil, grilla: (k, s, o) => grilla(G[k], s, o), get O() { return O; } };
+}

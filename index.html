@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Visor de Traza</title>
+<meta name="theme-color" content="#12343b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Traza">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map"></div>
+
+<header id="top">
+  <form id="buscar" autocomplete="off">
+    <input id="q" type="search" inputmode="search" placeholder="Buscar: 12+500, PF12, alc 15, salto" enterkeyhint="search">
+  </form>
+  <button id="btnGps" class="ic on" title="Seguir GPS" aria-label="Seguir GPS">◎</button>
+  <button id="btnMenu" class="ic" title="Menú" aria-label="Menú">☰</button>
+</header>
+
+<div id="modo" hidden>Viendo <b id="modoTxt"></b> · <button id="volverGps">Volver al GPS</button></div>
+
+<section id="ficha" class="hoja">
+  <div class="tirador" id="tirador"></div>
+  <div class="cab">
+    <div>
+      <div class="prog" id="fProg">—</div>
+      <div class="sub" id="fLado">Esperando GPS…</div>
+    </div>
+    <div class="cr" id="fCR"><span class="crv">—</span><span class="crl">corte/relleno</span></div>
+  </div>
+  <div class="tabs">
+    <button data-t="datos" class="act">Datos</button>
+    <button data-t="perfil">Perfil</button>
+    <button data-t="seccion">Sección</button>
+    <button data-t="elem">Elementos</button>
+  </div>
+  <div class="tab" id="t-datos">
+    <div class="gridd" id="fDatos"></div>
+    <h3>Próximos elementos</h3>
+    <ul class="lista" id="fProx"></ul>
+  </div>
+  <div class="tab" id="t-perfil" hidden>
+    <div class="fig"><canvas id="cvPerfil"></canvas></div>
+    <div class="ctl"><button id="pMenos">−</button><span id="pVent">±250 m</span><button id="pMas">+</button></div>
+    <p class="nota">Terreno natural en el eje (marrón), rasante (negro), fondos de cuneta izq. (azul) y der. (verde). Línea roja: tu posición.</p>
+  </div>
+  <div class="tab" id="t-seccion" hidden>
+    <div class="fig"><canvas id="cvSeccion"></canvas></div>
+    <p class="nota">Mirando hacia progresivas crecientes: izquierda a la izquierda. Terreno natural (marrón) y TOP de proyecto (negro). Punto rojo: tu posición.</p>
+  </div>
+  <div class="tab" id="t-elem" hidden>
+    <div class="filtros" id="filtros"></div>
+    <ul class="lista" id="fElems"></ul>
+  </div>
+</section>
+
+<div id="menu" class="modal" hidden>
+  <div class="caja">
+    <h2>Visor de traza</h2>
+    <p id="mObra" class="sub"></p>
+    <button id="btnTiles" class="ancho">Descargar mapa satelital de la traza</button>
+    <p class="nota" id="tilesEstado">Guarda las imágenes a lo largo de la traza para usarlas sin señal.</p>
+    <label class="ancho file">Cargar / reemplazar datos de la obra (.json)
+      <input type="file" id="fileObra" accept=".json,application/json">
+    </label>
+    <label class="chk"><input type="checkbox" id="chkPant"> Mantener pantalla encendida</label>
+    <p class="nota">Las cotas son de proyecto según la progresiva y la distancia al eje. La altura del GPS no se usa. Precisión horizontal típica del iPhone: ±3 a 5 m.</p>
+    <p class="nota" id="mVer"></p>
+    <button id="cerrarMenu" class="ancho sec">Cerrar</button>
+  </div>
+</div>
+
+<div id="carga" class="modal">
+  <div class="caja">
+    <h2>Visor de traza</h2>
+    <p id="cargaMsg">Cargando…</p>
+    <label class="ancho file" id="cargaFile" hidden>Elegir archivo de datos (obra.json)
+      <input type="file" id="fileObra2" accept=".json,application/json">
+    </label>
+  </div>
+</div>
+
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/proj4.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
