@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.7.5';
+const VERSION = '0.7.6';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -38,7 +38,20 @@ async function kvSet(k, v) { try { await dbPut('kv', k, v); } catch (e) { consol
 
 /* ---------- carga de datos ---------- */
 async function iniciar() {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    // actualización automática: busca versión nueva al abrir y al volver a la app; cuando la nueva toma el control, recarga
+    const habia = !!navigator.serviceWorker.controller; let recargando = false;
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+      setInterval(() => reg.update().catch(() => {}), 30 * 60e3);
+    }).catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!habia || recargando) return; recargando = true;
+      const ocupado = () => ['mParte', 'mObs', 'mElem', 'mCat', 'mNombre'].some(id => !$(id).hidden);
+      const ir = () => { if (ocupado()) return setTimeout(ir, 5000); if ($('inicio').hidden) sessionStorage.setItem('entrar', '1'); location.reload(); };
+      ir();
+    });
+  }
   let txt = await kvGet('obra');
   if (!txt) {
     try { const r = await fetch('data/obra.json', { cache: 'no-cache' }); if (r.ok) txt = await r.text(); } catch {}

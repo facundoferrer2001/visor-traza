@@ -1,8 +1,8 @@
 // Service worker: app disponible sin señal y teselas satelitales en caché.
-const APP = 'visor-app-v0.7.5';
+const APP = 'visor-app-v0.7.6';
 const TILES = 'teselas-v1';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'registro.js', 'partes.js', 'computo.js', 'inicio.js', 'manifest.webmanifest', 'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/proj4.js', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(APP).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
+self.addEventListener('install', e => { e.waitUntil(caches.open(APP).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('visor-app-') && k !== APP).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
@@ -18,7 +18,7 @@ self.addEventListener('fetch', e => {
   }
   if (url.origin === location.origin) {
     // app: red primero (para recibir actualizaciones), caché si no hay señal
-    e.respondWith(fetch(e.request).then(r => { if (r.ok) { const cp = r.clone(); caches.open(APP).then(c => c.put(e.request, cp)); } return r; })
+    e.respondWith(fetch(e.request.url, { cache: 'no-cache' }).then(r => { if (r.ok) { const cp = r.clone(); caches.open(APP).then(c => c.put(e.request, cp)); } return r; })
       .catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));
   }
 });
