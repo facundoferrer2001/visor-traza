@@ -86,6 +86,16 @@
     <label class="ancho file">Cargar / reemplazar datos de la obra (.json)
       <input type="file" id="fileObra">
     </label>
+    <h3>Google Drive</h3>
+    <p class="nota" id="syncEstado"></p>
+    <div id="syncConf">
+      <label class="lbl">Link de la aplicación web de Apps Script <input id="gasUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="off" autocorrect="off"></label>
+      <button id="btnConectar" class="ancho" type="button">Conectar</button>
+    </div>
+    <div id="syncOk" hidden>
+      <div class="botones"><button id="btnSync" class="ancho" type="button">Sincronizar ahora</button><a id="syncCarpeta" class="ancho sec" href="https://drive.google.com" target="_blank" rel="noopener">Abrir carpeta</a></div>
+      <button id="btnDesconectar" class="ancho sec" type="button">Desconectar</button>
+    </div>
     <h3>Respaldo</h3>
     <p class="nota" id="respEstado"></p>
     <button id="btnExport" class="ancho">Exportar respaldo</button>

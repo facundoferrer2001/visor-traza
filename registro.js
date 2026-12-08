@@ -86,7 +86,7 @@ async function guardarElem() {
     if (pst !== (pp.st || 'pend')) { const pr = { ...pp, st: pst, fecha, hist: [...(pp.hist || []), { st: pst, fecha, t: Date.now() }], t: Date.now(), prog: e.prot.prog, tipo: 'pro' }; await kPut('estado', pid, pr); EST[pid] = pr; }
   }
   (prev.fotos || []).filter(f => !fotosElem.includes(f)).forEach(f => V.dbDel('fotos', f));
-  $('mElem').hidden = true; V.refrescarElems(); renderRegistro(); avisar('Guardado');
+  $('mElem').hidden = true; V.refrescarElems(); renderRegistro(); avisar('Guardado'); sincronizar();
 }
 async function cerrarElem() { // descarta las fotos agregadas que no se guardaron
   const r = EST[V.eid(elemActual)] || {}; for (const f of fotosNuevasElem) if (!(r.fotos || []).includes(f)) await V.dbDel('fotos', f);
@@ -117,12 +117,14 @@ async function guardarObs() {
   await kPut('obs', o.id, o);
   OBS = OBS.filter(x => x.id !== o.id); OBS.push(o); OBS.sort((a, b) => b.t - a.t);
   prevFotos.filter(f => !fotosObs.includes(f)).forEach(f => V.dbDel('fotos', f));
-  $('mObs').hidden = true; dibujarObs(); renderRegistro(); avisar('Observación guardada');
+  $('mObs').hidden = true; dibujarObs(); renderRegistro(); avisar('Observación guardada'); sincronizar();
 }
 async function borrarObs() {
   const o = obsActual; if (!$('moBorrar').dataset.confirma) { $('moBorrar').dataset.confirma = '1'; $('moBorrar').textContent = 'Tocá de nuevo para borrar'; return; }
   delete $('moBorrar').dataset.confirma; $('moBorrar').textContent = 'Borrar';
   await kDel('obs', o.id); for (const f of o.fotos) await V.dbDel('fotos', f);
+  if (o.sincT) { const b = (await V.dbGet('kv', OB() + 'borrados')) || []; b.push(o.id); await V.dbPut('kv', OB() + 'borrados', b); }
+  sincronizar();
   OBS = OBS.filter(x => x.id !== o.id); $('mObs').hidden = true; dibujarObs(); renderRegistro();
 }
 async function cerrarObs() { const prev = OBS.find(x => x.id === obsActual.id)?.fotos || []; for (const f of fotosNuevasObs) if (!prev.includes(f)) await V.dbDel('fotos', f); $('mObs').hidden = true; }
@@ -168,7 +170,7 @@ function renderClima() {
 async function guardarLluvia(ev) {
   ev.preventDefault(); const f = $('plFecha').value, mm = parseFloat($('plMm').value.replace(',', '.'));
   if (!f || isNaN(mm)) return; LLU[f] = { mm, t: Date.now() }; await kPut('lluvia', f, LLU[f]);
-  $('plMm').value = ''; renderClima(); avisar('Lluvia registrada');
+  $('plMm').value = ''; renderClima(); avisar('Lluvia registrada'); sincronizar();
 }
 
 /* ---------- pestaña Registro ---------- */
@@ -231,6 +233,69 @@ async function estadoRespaldo() {
   return n;
 }
 
+
+/* ---------- sincronización con Google Drive (Apps Script) ---------- */
+let sincronizando = false;
+const marcaT = r => r.tMod || r.t || 0;
+async function post(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' });
+  const j = await r.json(); if (!j.ok) throw new Error(j.error || 'error del servidor'); return j;
+}
+async function pendientes() {
+  const out = [];
+  for (const [k, v] of await kAll('estado')) if (!v.sincT || marcaT(v) > v.sincT) out.push(['estado', k, v]);
+  for (const [k, v] of await kAll('obs')) if (!v.sincT || marcaT(v) > v.sincT) out.push(['obs', k, v]);
+  for (const [k, v] of await kAll('lluvia')) if (!v.sincT || marcaT(v) > v.sincT) out.push(['lluvia', k, v]);
+  const bor = (await V.dbGet('kv', OB() + 'borrados')) || [];
+  return [out, bor];
+}
+async function sincronizar(manual) {
+  const url = await V.dbGet('kv', 'gasUrl');
+  if (!url || sincronizando) { estadoSync(); return; }
+  if (navigator.onLine === false) { estadoSync('Sin señal. Se sincroniza solo cuando vuelva.'); return; }
+  sincronizando = true; estadoSync('Sincronizando…');
+  const obra = V.O?.nombre || 'Obra';
+  try {
+    const [pend, bor] = await pendientes();
+    const FS = (await V.dbGet('kv', 'fotosSubidas')) || {};
+    for (const [tipo, id, rec] of pend) {
+      const fotosUrl = [];
+      for (const f of rec.fotos || []) {
+        if (!FS[f]) { const b = await V.dbGet('fotos', f); if (!b) continue; const b64 = (await b2d(b)).split(',')[1]; const j = await post(url, { tipo: 'foto', obra, id: f, nombre: f + '.jpg', b64 }); FS[f] = j.url; await V.dbPut('kv', 'fotosSubidas', FS); }
+        fotosUrl.push(FS[f]);
+      }
+      let data;
+      if (tipo === 'estado') { const e = V.O.elems.find(x => V.eid(x) === id); const pro = id.startsWith('pro-'); data = { titulo: pro ? 'Protección alcantarilla ' + V.fprog(rec.prog) : e ? V.descElem(e).t : id, tipo: pro ? 'Protección' : e?.k === 'sal' ? 'Salto' : e?.tipo ? 'Alcantarilla ' + e.tipo.toLowerCase() : '', prog: rec.prog, st: rec.st, fecha: rec.fecha, nota: rec.nota, fotosUrl }; }
+      else if (tipo === 'obs') data = { ...rec, fotosUrl };
+      else data = { mm: rec.mm };
+      await post(url, { tipo, obra, id, data });
+      rec.sincT = Date.now(); await kPut(tipo, id, rec);
+    }
+    for (const id of bor) await post(url, { tipo: 'obs-borrar', obra, id });
+    if (bor.length) await V.dbPut('kv', OB() + 'borrados', []);
+    await V.dbPut('kv', OB() + 'ultimaSinc', Date.now());
+    if (manual) avisar(pend.length ? `Sincronizados ${pend.length} registros` : 'Todo al día');
+  } catch (e) { estadoSync('No se pudo sincronizar: ' + e.message); sincronizando = false; return; }
+  sincronizando = false; estadoSync();
+}
+async function estadoSync(msg) {
+  const el = $('syncEstado'); if (!el) return;
+  const url = await V.dbGet('kv', 'gasUrl');
+  $('syncConf').hidden = !!url; $('syncOk').hidden = !url;
+  if (msg) { el.textContent = msg; return; }
+  if (!url) { el.textContent = 'Sin conectar: los registros están solo en este teléfono.'; return; }
+  const [pend, bor] = await pendientes(); const t = await V.dbGet('kv', OB() + 'ultimaSinc');
+  el.textContent = (pend.length + bor.length ? `${pend.length + bor.length} registros sin subir. ` : 'Todo sincronizado. ') + (t ? 'Última vez: ' + fHora(t) : '');
+}
+async function conectar() {
+  const url = $('gasUrl').value.trim();
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) { estadoSync('El link tiene que ser el de la aplicación web, terminado en /exec.'); return; }
+  estadoSync('Probando conexión…');
+  try { const j = await post(url, { tipo: 'ping', obra: V.O?.nombre || 'Obra' }); await V.dbPut('kv', 'gasUrl', url); $('gasUrl').value = ''; avisar('Conectado a tu Google Drive'); if (j.carpeta) $('syncCarpeta').href = j.carpeta; await V.dbPut('kv', 'gasCarpeta', j.carpeta); sincronizar(true); }
+  catch (e) { estadoSync('No se pudo conectar: ' + e.message); }
+}
+async function desconectar() { await V.dbDel('kv', 'gasUrl'); estadoSync(); }
+
 /* ---------- utilidades ---------- */
 let tAviso;
 function avisar(m) { const a = $('aviso'); a.textContent = m; a.hidden = false; clearTimeout(tAviso); tAviso = setTimeout(() => a.hidden = true, 2500); }
@@ -242,7 +307,12 @@ async function cargarTodo() {
 }
 
 /* ---------- eventos ---------- */
-window.addEventListener('visor-listo', () => { cargarTodo(); cargarClima(); });
+window.addEventListener('visor-listo', async () => { await cargarTodo(); cargarClima(); sincronizar(); const c = await V.dbGet('kv', 'gasCarpeta'); if (c) $('syncCarpeta').href = c; });
+window.addEventListener('online', () => sincronizar());
+setInterval(() => { if (document.visibilityState === 'visible') sincronizar(); }, 120e3);
+$('btnConectar').addEventListener('click', conectar);
+$('btnSync').addEventListener('click', () => sincronizar(true));
+$('btnDesconectar').addEventListener('click', desconectar);
 $('btnNueva').addEventListener('click', () => abrirObs());
 $('meGuardar').addEventListener('click', guardarElem);
 $('meCerrar').addEventListener('click', cerrarElem);
@@ -260,5 +330,5 @@ $('btnClima').addEventListener('click', () => cargarClima(true));
 $('btnExport').addEventListener('click', exportar);
 $('fileResp').addEventListener('change', importar);
 $('visorFoto').addEventListener('click', () => $('visorFoto').hidden = true);
-$('btnMenu').addEventListener('click', estadoRespaldo);
+$('btnMenu').addEventListener('click', () => { estadoRespaldo(); estadoSync(); });
 }
