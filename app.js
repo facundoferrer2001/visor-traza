@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.7.4';
+const VERSION = '0.7.5';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -287,7 +287,7 @@ function armarMapa() {
   map.on('dragstart', () => { if (estado.seguir) setSeguir(false); });
   map.on('click', ev => {
     const [E, N] = toEN(ev.latlng.lat, ev.latlng.lng); const p = proyectar(E, N); if (!p) return;
-    if (SEL === '25') { const s = Math.max(O.staIni, Math.min(O.staFin, Math.round(p.s / 25) * 25)); simular(posDesdeProg(s, p.off), 'estación'); }
+    if (SEL === '25') { const s = Math.max(O.staIni, Math.min(O.staFin, Math.round(p.s / 25) * 25)); simular(posDesdeProg(s, 0), 'estación'); }
     else simular({ E, N, ...p }, 'punto tocado');
   });
 }
@@ -474,8 +474,8 @@ $('cerrarMenu').addEventListener('click', () => $('menu').hidden = true);
 $('btnTiles').addEventListener('click', bajarTeselas);
 /* ---------- selección al tocar el mapa: estación cada 25 m o libre ---------- */
 let SEL = localStorage.getItem('selModo') || '25';
-function marcarSel() { document.querySelectorAll('#selModo button').forEach(b => b.classList.toggle('act', b.dataset.sel === SEL)); }
-$('selModo').addEventListener('click', e => { const b = e.target.closest('button[data-sel]'); if (!b) return; SEL = b.dataset.sel; localStorage.setItem('selModo', SEL); marcarSel(); });
+function marcarSel() { const b = $('selModo'), l = SEL === 'libre'; b.classList.toggle('on', l); b.setAttribute('aria-pressed', l); b.title = l ? 'Selección libre (tocá para volver a estaciones cada 25 m)' : 'Estaciones cada 25 m (tocá para selección libre)'; }
+$('selModo').addEventListener('click', () => { SEL = SEL === 'libre' ? '25' : 'libre'; localStorage.setItem('selModo', SEL); marcarSel(); window.__visor.reg?.avisar(SEL === 'libre' ? 'Selección libre' : 'Estaciones cada 25 m'); });
 marcarSel();
 
 /* ---------- ficha deslizable: tres alturas (mín., media, completa) ---------- */
