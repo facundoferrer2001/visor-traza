@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.8.5';
+const VERSION = '0.8.6';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -391,7 +391,7 @@ function ejes(c, W, H, x0, x1, z0, z1, pad, fx, fz) {
 function niceStep(r) { const p = Math.pow(10, Math.floor(Math.log10(r))), m = r / p; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; }
 function linea(c, pts, X, Y, color, w = 2, dash = []) { c.strokeStyle = color; c.lineWidth = w; c.setLineDash(dash); c.beginPath(); let up = false; pts.forEach(([x, z]) => { if (z == null) { up = false; return; } up ? c.lineTo(X(x), Y(z)) : c.moveTo(X(x), Y(z)); up = true; }); c.stroke(); c.setLineDash([]); }
 const CARMIN = '#960018';
-let EXAG = +(localStorage.getItem('exagV') || 2), SECW = 30;
+let EXAG = +(localStorage.getItem('exagV') || 2), SECW = 30, SECC = 0;
 function marcarExag() { $('exagTxt').textContent = 'V 1:' + EXAG; }
 function dibujarPerfil() {
   if (!ultimo) return; const [c, W, H] = canvas($('cvPerfil'));
@@ -419,7 +419,9 @@ function dibujarPerfil() {
 }
 function dibujarSeccion() {
   if (!ultimo) return; const [c, W, H] = canvas($('cvSeccion'));
-  const s = ultimo.s; const o0 = Math.max(G.off0, -SECW), o1 = Math.min(G.off0 + (G.noff - 1) * G.doff, SECW);
+  const s = ultimo.s, gmin = G.off0, gmax = G.off0 + (G.noff - 1) * G.doff;
+  SECC = Math.max(-gmax + SECW, Math.min(-gmin - SECW, SECC)); if (SECW >= 30) SECC = 0; // centro de la vista (x dibujo = -offset)
+  const o0 = Math.max(gmin, -(SECC + SECW)), o1 = Math.min(gmax, -(SECC - SECW));
   const O_ = Array.from({ length: G.noff * 2 - 1 }, (_, i) => G.off0 + i * G.doff / 2).filter(o => o >= o0 - 1e-6 && o <= o1 + 1e-6);
   const tn = O_.map(o => [-o, grilla(G.tn, s, o)]), top = O_.map(o => [-o, grilla(G.top, s, o)]);
   const zs = [...tn, ...top].map(p => p[1]).filter(z => z != null); if (!zs.length) { c.fillText('Sin datos de sección aquí', 20, 30); return; }
@@ -597,14 +599,30 @@ for (const id of ['fElems']) $(id).addEventListener('click', e => { const li = e
 }
 $('exagBtn').addEventListener('click', () => { EXAG = EXAG === 2 ? 1 : 2; localStorage.setItem('exagV', EXAG); marcarExag(); dibujarSeccion(); });
 marcarExag();
-/* sección: pellizco con dos dedos para ver más o menos ancho (de ±6 a ±30 m) */
+/* sección: un dedo desliza a la estación anterior o siguiente (cada 25 m);
+   dos dedos: pellizco para el ancho y arrastre para mover la vista hacia los costados */
 {
-  const cv = $('cvSeccion'), P = new Map(); let pz = null;
+  const cv = $('cvSeccion'), P = new Map(); let pz = null, uno = null;
   cv.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
-  const dist = () => { const [a, b] = [...P.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
-  cv.addEventListener('pointerdown', e => { P.set(e.pointerId, { x: e.clientX, y: e.clientY }); cv.setPointerCapture(e.pointerId); if (P.size === 2) pz = { d0: dist(), w0: SECW }; });
-  cv.addEventListener('pointermove', e => { if (!P.has(e.pointerId)) return; Object.assign(P.get(e.pointerId), { x: e.clientX, y: e.clientY }); if (pz && P.size === 2) { SECW = Math.max(6, Math.min(30, pz.w0 * pz.d0 / dist())); dibujarSeccion(); } });
-  const fin = e => { P.delete(e.pointerId); if (P.size < 2) pz = null; };
+  const pts = () => [...P.values()], dist = () => { const [a, b] = pts(); return Math.hypot(a.x - b.x, a.y - b.y) || 1; }, medio = () => { const [a, b] = pts(); return (a.x + b.x) / 2; };
+  cv.addEventListener('pointerdown', e => {
+    P.set(e.pointerId, { x: e.clientX, y: e.clientY }); cv.setPointerCapture(e.pointerId);
+    if (P.size === 1) uno = { x: e.clientX, y: e.clientY, t: performance.now() };
+    if (P.size === 2) { uno = null; pz = { d0: dist(), w0: SECW, m0: medio(), c0: SECC, ancho: cv.getBoundingClientRect().width - 46 }; }
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!P.has(e.pointerId)) return; Object.assign(P.get(e.pointerId), { x: e.clientX, y: e.clientY });
+    if (pz && P.size === 2) { SECW = Math.max(6, Math.min(30, pz.w0 * pz.d0 / dist())); SECC = pz.c0 - (medio() - pz.m0) * (2 * SECW / pz.ancho); dibujarSeccion(); }
+  });
+  const fin = e => {
+    const p = P.get(e.pointerId); P.delete(e.pointerId);
+    if (uno && p && e.type === 'pointerup') { const dx = p.x - uno.x, dy = p.y - uno.y;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > 1.5 * Math.abs(dy) && ultimo) {
+        const s = ultimo.s, sig = dx < 0 ? Math.floor(s / 25 + 1e-6) * 25 + 25 : Math.ceil(s / 25 - 1e-6) * 25 - 25;
+        if (sig >= O.staIni && sig <= O.staFin) simular(posDesdeProg(sig, 0), 'estación');
+      } }
+    if (P.size < 2) pz = null; if (!P.size) uno = null;
+  };
   cv.addEventListener('pointerup', fin); cv.addEventListener('pointercancel', fin);
 }
 $('pMenos').addEventListener('click', () => { estado.ventana = Math.max(50, estado.ventana / 2); dibujarPerfil(); });
