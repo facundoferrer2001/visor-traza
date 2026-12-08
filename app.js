@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.7.9';
+const VERSION = '0.8.0';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -215,20 +215,17 @@ function render(p) {
   const crb = $('fCR');
   if (r.cr != null && r.d < 40) {
     const c = r.cr; crb.className = 'cr ' + (Math.abs(c) < 0.02 ? '' : c > 0 ? 'terraplen' : 'desmonte');
-    crb.innerHTML = `<span class="crv">${Math.abs(c) < 0.02 ? '0.00' : f2(Math.abs(c))} m</span><span class="crl">${Math.abs(c) < 0.02 ? 'a nivel' : c > 0 ? 'Terraplén' : 'Desmonte'} ${esc(r.crDonde)}</span>`;
-  } else { crb.className = 'cr'; crb.innerHTML = '<span class="crv">—</span><span class="crl">terraplén / desmonte</span>'; }
+    crb.title = (Math.abs(c) < 0.02 ? 'A nivel' : c > 0 ? 'Terraplén' : 'Desmonte') + ' ' + r.crDonde;
+    crb.innerHTML = `<span class="crv">${Math.abs(c) < 0.02 ? '0.00' : (c > 0 ? 'T ' : 'D ') + f2(Math.abs(c))} m</span>`;
+  } else { crb.className = 'cr'; crb.innerHTML = '<span class="crv">—</span>'; }
   const ci = r.cunIo, cd = r.cunDo;
   const cunTxt = (z, o) => z == null ? '—' : f2(z) + (o && o[0] != null ? ` <small>${o[1] ? '≈' : ''}${o[0]} m</small>` : '');
   $('fDatos').innerHTML =
-    dato('Cota rasante (eje)', f2(r.ras, 3)) +
-    dato('Pendiente rasante', r.pend == null ? '—' : (r.pend > 0 ? '+' : '') + f2(r.pend) , '%') +
-    dato('Cota proyecto aquí (TOP)', f2(r.topPos, 2)) +
-    dato('Terreno natural aquí', f2(r.tnPos, 2)) +
+    dato('Cota rasante', f2(r.ras, 3)) +
+    dato('Cota terreno natural', f2(r.tnEje, 2)) +
     dato('Fondo cuneta izq.', cunTxt(r.cunI, ci)) +
     dato('Fondo cuneta der.', cunTxt(r.cunD, cd)) +
-    dato('Terreno natural (eje)', f2(r.tnEje, 2)) +
-    dato('PF más cercano', r.pf ? esc(r.pf.id) + ` <small>${fdist(r.pf.d)} · Z ${f2(r.pf.Z, 3)}</small>` : '—');
-  $('fProx').innerHTML = r.prox.length ? r.prox.map(x => itemElem(x.e, x.ds)).join('') : '<li><span class="t">No hay más elementos adelante.</span></li>';
+    dato('Pendiente rasante', r.pend == null ? '—' : (r.pend > 0 ? '+' : '') + f2(r.pend), '%');
   // marcador
   const ll = toLL(p.E, p.N);
   if (estado.sim != null) { viewMk.setLatLng(ll).addTo(map); } else if (map.hasLayer(viewMk)) map.removeLayer(viewMk);
@@ -306,9 +303,12 @@ function armarMapa() {
   const zk = () => { if (map.getZoom() >= 17) est.addTo(map); else map.removeLayer(est); if (map.getZoom() >= 16) hm.addTo(map); else map.removeLayer(hm); if (map.getZoom() >= 13) km.addTo(map); else map.removeLayer(km); };
   map.on('zoomend', zk); setTimeout(zk, 0);
   // PF
-  const triPF = L.divIcon({ className: 'pfTri', html: '<svg viewBox="0 0 20 18" width="20" height="18"><path d="M10 1.5 18.5 16.5H1.5Z" fill="#d23b2a" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>', iconSize: [20, 18], iconAnchor: [10, 12], popupAnchor: [0, -10] });
+  const triPF = L.divIcon({ className: 'pfTri', html: '<svg viewBox="0 0 20 18" width="20" height="18"><path d="M10 1.5 18.5 16.5H1.5Z" fill="#d23b2a" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>', iconSize: [20, 18], iconAnchor: [10, 12], popupAnchor: [0, -12] });
   O.pf.forEach(q => L.marker(toLL(q.E, q.N), { icon: triPF, keyboard: false })
-    .bindPopup(`<b>${esc(q.id)}</b><br>Z ${f2(q.Z, 3)}<br>Prog. ${esc(fprog(q.prog))} · ${q.off > 0 ? 'izq.' : 'der.'} ${f2(Math.abs(q.off), 1)} m`).addTo(map));
+    .bindPopup(`<div class="pfPop"><div class="pfTit"><svg viewBox="0 0 20 18" width="14" height="13"><path d="M10 1.5 18.5 16.5H1.5Z" fill="#d23b2a"/></svg>${esc(q.id)}</div>
+      <div class="pfFila"><span>Elev.</span><b>${f2(q.Z, 3)} m</b></div>
+      <div class="pfFila"><span>Pk</span><b>${esc(fprog(q.prog))}</b></div>
+      <div class="pfFila"><span>Del eje</span><b>${q.off > 0 ? 'izq.' : 'der.'} ${f2(Math.abs(q.off), 1)} m</b></div></div>`, { className: 'pfPopup', closeButton: false }).addTo(map));
   // elementos
   elemLayer = L.layerGroup().addTo(map);
   O.elems.forEach(dibujarElem);
@@ -390,6 +390,7 @@ function ejes(c, W, H, x0, x1, z0, z1, pad, fx, fz) {
 }
 function niceStep(r) { const p = Math.pow(10, Math.floor(Math.log10(r))), m = r / p; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; }
 function linea(c, pts, X, Y, color, w = 2, dash = []) { c.strokeStyle = color; c.lineWidth = w; c.setLineDash(dash); c.beginPath(); let up = false; pts.forEach(([x, z]) => { if (z == null) { up = false; return; } up ? c.lineTo(X(x), Y(z)) : c.moveTo(X(x), Y(z)); up = true; }); c.stroke(); c.setLineDash([]); }
+const CARMIN = '#960018';
 function dibujarPerfil() {
   if (!ultimo) return; const [c, W, H] = canvas($('cvPerfil'));
   const s = ultimo.s, v = estado.ventana, a = Math.max(O.staIni, s - v), b = Math.min(O.staFin, s + v), n = 160;
@@ -397,7 +398,7 @@ function dibujarPerfil() {
   const ras = S.map(x => [x, evPerfil(O.ras, x)]), ci = S.map(x => [x, evPerfil(O.cunI, x)]), cd = S.map(x => [x, evPerfil(O.cunD, x)]), tn = S.map(x => [x, grilla(G.tn, x, 0)]);
   const zs = [...ras, ...ci, ...cd, ...tn].map(p => p[1]).filter(z => z != null); let z0 = Math.min(...zs), z1 = Math.max(...zs); const m = Math.max(.5, (z1 - z0) * .15); z0 -= m; z1 += m;
   const [X, Y] = ejes(c, W, H, a, b, z0, z1, { l: 40, r: 6, t: 8, b: 18 }, x => fprog(x).replace(/\.\d$/, ''), z => z.toFixed(z1 - z0 < 4 ? 1 : 0));
-  linea(c, tn, X, Y, '#8a5a2b', 2); linea(c, ci, X, Y, '#1f6fd1', 1.5, [5, 3]); linea(c, cd, X, Y, '#1d8a4e', 1.5, [2, 3]); linea(c, ras, X, Y, '#14191c', 2.5);
+  linea(c, tn, X, Y, '#8a5a2b', 2); linea(c, ci, X, Y, '#1f6fd1', 1.5, [5, 3]); linea(c, cd, X, Y, '#1d8a4e', 1.5, [2, 3]); linea(c, ras, X, Y, CARMIN, 2.5);
   O.elems.forEach(e => { if (e.prog < a || e.prog > b) return; c.fillStyle = colorElem(e); const z = evPerfil(O.ras, e.prog); c.fillRect(X(e.prog) - 3, Y(z) - 3, 6, 6); });
   O.pf.forEach(q => { if (q.prog < a || q.prog > b || Math.abs(q.off) > 60) return; c.fillStyle = '#d23b2a'; c.beginPath(); c.moveTo(X(q.prog), Y(q.Z) - 6); c.lineTo(X(q.prog) + 5.5, Y(q.Z) + 4); c.lineTo(X(q.prog) - 5.5, Y(q.Z) + 4); c.closePath(); c.fill(); c.fillText(q.id, X(q.prog) + 5, Y(q.Z) - 4); });
   c.strokeStyle = '#d23b2a'; c.lineWidth = 2; c.beginPath(); c.moveTo(X(s), 8); c.lineTo(X(s), H - 18); c.stroke();
@@ -419,7 +420,7 @@ function dibujarSeccion() {
     c.fillStyle = (ta + tb) / 2 >= (na + nb) / 2 ? 'rgba(29,138,78,.35)' : 'rgba(210,59,42,.35)';
     c.beginPath(); c.moveTo(X(xa), Y(ta)); c.lineTo(X(xb), Y(tb)); c.lineTo(X(xb), Y(nb)); c.lineTo(X(xa), Y(na)); c.closePath(); c.fill();
   }
-  linea(c, tn, X, Y, '#8a5a2b', 2); linea(c, top, X, Y, '#14191c', 2.5);
+  linea(c, tn, X, Y, '#8a5a2b', 2); linea(c, top, X, Y, CARMIN, 2.5);
   c.strokeStyle = '#999'; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(X(0), 8); c.lineTo(X(0), H - 18); c.stroke(); c.setLineDash([]);
   const off = ultimo.off; const zp = ultimo.topPos ?? ultimo.tnPos;
   if (Math.abs(off) <= o1 && zp != null) { c.fillStyle = '#d23b2a'; c.beginPath(); c.arc(X(-off), Y(zp), 6, 0, 7); c.fill(); }
@@ -558,7 +559,20 @@ function soltar() {
   requestAnimationFrame(() => fijarHoja('mid'));
 }
 $('filtros').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { filtro = b.dataset.f; armarListaElems(); } });
-for (const id of ['fElems', 'fProx']) $(id).addEventListener('click', e => { const li = e.target.closest('li[data-prog]'); if (!li) return; irA(+li.dataset.prog, +li.dataset.off, 'elemento en'); if (li.dataset.eid) { const el = O.elems.find(x => eid(x) === li.dataset.eid); if (el) window.__visor.onElem?.(el); } });
+for (const id of ['fElems']) $(id).addEventListener('click', e => { const li = e.target.closest('li[data-prog]'); if (!li) return; irA(+li.dataset.prog, +li.dataset.off, 'elemento en'); if (li.dataset.eid) { const el = O.elems.find(x => eid(x) === li.dataset.eid); if (el) window.__visor.onElem?.(el); } });
+/* perfil deslizable: arrastrar mueve la progresiva y el punto en el mapa */
+{
+  const cv = $('cvPerfil'); let d = null;
+  cv.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
+  cv.addEventListener('pointerdown', e => { if (!ultimo) return; d = { x: e.clientX, s0: ultimo.s, w: cv.getBoundingClientRect().width - 46, raf: 0 }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => {
+    if (!d) return; const ds = -(e.clientX - d.x) * (2 * estado.ventana) / d.w;
+    const s = Math.max(O.staIni, Math.min(O.staFin, d.s0 + ds)); d.s = s;
+    if (!d.raf) d.raf = requestAnimationFrame(() => { d && (d.raf = 0); if (d?.s != null) simular(posDesdeProg(d.s, 0), 'perfil en'); });
+  });
+  const fin = () => { if (d?.s != null) simular(posDesdeProg(Math.round(d.s * 10) / 10, 0), 'perfil en'); d = null; };
+  cv.addEventListener('pointerup', fin); cv.addEventListener('pointercancel', fin);
+}
 $('pMenos').addEventListener('click', () => { estado.ventana = Math.max(50, estado.ventana / 2); dibujarPerfil(); });
 $('pMas').addEventListener('click', () => { estado.ventana = Math.min(4000, estado.ventana * 2); dibujarPerfil(); });
 $('chkPant').addEventListener('change', async e => { try { if (e.target.checked) { wakeLock = await navigator.wakeLock.request('screen'); } else { await wakeLock?.release(); wakeLock = null; } } catch { e.target.checked = false; } });

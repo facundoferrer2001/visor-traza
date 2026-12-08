@@ -159,3 +159,9 @@ button.link{color:var(--azul);font-size:15px;min-height:44px;padding:0 4px}
 .salto{background:none;border:0}.salto i{position:absolute;left:-9px;top:-6px;width:18px;height:12px;background:#adb5bd;border:2.5px solid #495057;border-radius:2px;box-sizing:border-box;box-shadow:0 1px 3px rgba(0,0,0,.5)}
 .fichaE{margin:8px 0 4px}.fichaE .dato{padding:5px 0}.fichaE .dato .v{font-size:15px;white-space:normal}
 #mElem h2{font-variant-numeric:tabular-nums}
+#cvPerfil{touch-action:none;cursor:ew-resize}
+.cr .crv{font-size:28px}
+.pfPopup .leaflet-popup-content-wrapper{border-radius:12px;padding:0;box-shadow:0 4px 16px rgba(0,0,0,.3)}
+.pfPopup .leaflet-popup-content{margin:10px 14px;min-width:170px}
+.pfTit{display:flex;align-items:center;gap:6px;font-size:16px;font-weight:700;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.pfFila{display:flex;justify-content:space-between;gap:14px;font-size:14px;line-height:1.7}.pfFila span{color:var(--sub)}.pfFila b{font-variant-numeric:tabular-nums}
