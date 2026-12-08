@@ -63,8 +63,12 @@ function verFoto(u) { $('visorFoto').hidden = false; $('imgGrande').src = u; }
 let elemActual = null, fotosElem = [], fotosNuevasElem = [];
 function abrirElem(e) {
   elemActual = e; const d = V.descElem(e); const id = V.eid(e); const r = EST[id] || {};
-  $('meTit').textContent = d.t;
-  $('meSub').textContent = V.fprog(e.prog) + (d.x ? ' · ' + d.x : '');
+  $('meTit').textContent = 'Pk ' + V.fprog(e.prog);
+  $('meSub').textContent = e.k === 'alc' ? (e.tipo === 'Transversal' ? 'Alcantarilla transversal' : 'Alcantarilla longitudinal') + ' N° ' + e.n : d.t;
+  $('meDatos').innerHTML = V.datosElem(e).map(([l, v]) => `<div class="dato"><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div></div>`).join('');
+  $('meEstLbl').textContent = e.k === 'alc' ? 'Alcantarilla (cuerpo)' : e.k === 'sal' ? 'Salto' : 'Estado';
+  $('meAlas').hidden = e.k !== 'alc';
+  if (e.k === 'alc') marcarEstado('meEstAlas', EST['alas-' + id]?.st || 'pend');
   marcarEstado('meEst', r.st || 'pend');
   $('meFecha').value = r.fecha || hoy();
   $('meNota').value = r.nota || '';
@@ -86,6 +90,10 @@ async function guardarElem() {
   const hist = [...(prev.hist || [])]; if (st !== (prev.st || 'pend') || fecha !== prev.fecha) hist.push({ st, fecha, t: Date.now(), autor: USUARIO });
   const rec = { st, fecha, nota: $('meNota').value.trim(), fotos: fotosElem, hist, t: Date.now(), prog: e.prog, tipo: e.k, autor: USUARIO };
   await kPut('estado', id, rec); EST[id] = rec;
+  if (e.k === 'alc') {
+    const aid = 'alas-' + id, ast = leerEstado('meEstAlas'), pa = EST[aid] || {};
+    if (ast !== (pa.st || 'pend')) { const ar = { ...pa, autor: USUARIO, st: ast, fecha, hist: [...(pa.hist || []), { st: ast, fecha, t: Date.now(), autor: USUARIO }], t: Date.now(), prog: e.prog, tipo: 'alas' }; await kPut('estado', aid, ar); EST[aid] = ar; }
+  }
   if (e.prot) {
     const pid = 'pro-' + e.prot.prog, pst = leerEstado('meEstPro'), pp = EST[pid] || {};
     if (pst !== (pp.st || 'pend')) { const pr = { ...pp, autor: USUARIO, st: pst, fecha, hist: [...(pp.hist || []), { st: pst, fecha, t: Date.now() }], t: Date.now(), prog: e.prot.prog, tipo: 'pro' }; await kPut('estado', pid, pr); EST[pid] = pr; }
@@ -189,6 +197,8 @@ function renderAvance() {
     ['Saltos', e => e.k === 'sal'],
   ];
   const filas = grupos.map(([n, f]) => { const L_ = O.elems.filter(f); const t = L_.filter(e => EST[V.eid(e)]?.st === 'term').length, j = L_.filter(e => EST[V.eid(e)]?.st === 'ejec').length; return [n, t, j, L_.length]; });
+  const alas = O.elems.filter(e => e.k === 'alc' && e.estado !== 'Existente').map(e => 'alas-' + V.eid(e));
+  filas.push(['Alas y cabezales de alcantarillas', alas.filter(p => EST[p]?.st === 'term').length, alas.filter(p => EST[p]?.st === 'ejec').length, alas.length]);
   const pro = O.elems.filter(e => e.prot).map(e => 'pro-' + e.prot.prog);
   filas.push(['Protecciones de alcantarillas', pro.filter(p => EST[p]?.st === 'term').length, pro.filter(p => EST[p]?.st === 'ejec').length, pro.length]);
   return filas.map(([n, t, j, tot]) => `<div class="av"><div class="avn"><span>${esc(n)}</span><b>${t} de ${tot}</b></div><div class="avb"><i class="t" style="width:${tot ? t / tot * 100 : 0}%"></i><i class="j" style="width:${tot ? j / tot * 100 : 0}%"></i></div>${j ? `<span class="nota">${j} en ejecución</span>` : ''}</div>`).join('');
@@ -371,7 +381,7 @@ V.dbGet('kv', 'usuario').then(n => { USUARIO = n || null; V.onUsuario?.(USUARIO)
 $('btnNueva').addEventListener('click', () => abrirObs());
 $('meGuardar').addEventListener('click', guardarElem);
 $('meCerrar').addEventListener('click', cerrarElem);
-for (const g of ['meEst', 'meEstPro']) $(g).addEventListener('click', e => { const b = e.target.closest('button'); if (b) marcarEstado(g, b.dataset.st); });
+for (const g of ['meEst', 'meEstPro', 'meEstAlas']) $(g).addEventListener('click', e => { const b = e.target.closest('button'); if (b) marcarEstado(g, b.dataset.st); });
 $('meFile').addEventListener('change', async e => { const ids = await guardarFotos(e.target.files); fotosElem.push(...ids); fotosNuevasElem.push(...ids); pintarFotos($('meFotos'), fotosElem, quitarFotoElem); e.target.value = ''; });
 $('moFile').addEventListener('change', async e => { const ids = await guardarFotos(e.target.files); fotosObs.push(...ids); fotosNuevasObs.push(...ids); pintarFotos($('moFotos'), fotosObs, quitarFotoObs); e.target.value = ''; });
 $('moGuardar').addEventListener('click', guardarObs);

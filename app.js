@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.7.6';
+const VERSION = '0.7.7';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -235,10 +235,31 @@ function render(p) {
   if (estado.seguir || estado.sim != null) centrar(ll);
   dibujarActivo();
 }
+const secAlc = e => /^Rect\. tipo Z|^Rect\. premoldeada/.test(e.sec || '') ? 'Rect. premoldeada H°A°' : e.sec;
+/* datos ordenados para la ficha del elemento: [rótulo, valor] */
+function datosElem(e) {
+  const m = v => v == null ? '—' : f2(v);
+  if (e.k === 'alc') {
+    const caño = (e.sec || '').startsWith('Caño'), d = [];
+    d.push(['Tipo', e.tipo === 'Transversal' ? 'Transversal' : 'Longitudinal ' + (e.lado === 'I' ? 'izquierda' : 'derecha')]);
+    d.push(['Estructura', e.estado === 'Existente' ? 'Existente' : caño ? e.sec : secAlc(e)]);
+    if (!caño && e.L) d.push(['Sección', `${e.cant > 1 ? e.cant + ' × ' : ''}${f2(e.L)} × ${f2(e.H)} m`]); else if (e.cant > 1) d.push(['Cantidad', e.cant + ' bocas']);
+    d.push(['Largo', e.lon != null ? e.lon + ' m' : '—']);
+    if (e.tipo === 'Transversal') d.push(['Desde el eje', `izq. ${e.ji ?? '—'} m · der. ${e.jd ?? '—'} m`]);
+    if (e.ci != null) d.push(['Cota fondo entrada', m(e.ci)]);
+    if (e.ce != null) d.push(['Cota fondo salida', m(e.ce)]);
+    if (e.pend != null) d.push(['Pendiente', f2(e.pend * 100) + ' %']);
+    if (e.prot) d.push(['Protección', `gaviones ${e.prot.gav?.vol ?? '—'} m³ · colchoneta ${e.prot.col?.sup ?? '—'} m²`]);
+    if (e.etapa) d.push(['Etapa', e.etapa.replace(/^RP S-280 /, '')]);
+    return d;
+  }
+  if (e.k === 'sal') return [['Altura', f2(e.H) + ' m'], ['Ubicación', 'cuneta derecha'], ['Gaviones', (e.gav?.vol ?? '—') + ' m³'], ['Colchoneta', (e.col?.sup ?? '—') + ' m²']];
+  return [];
+}
 function descElem(e) {
   if (e.k === 'alc') {
     const t = e.tipo === 'Transversal' ? 'Alcantarilla transversal' : 'Alcantarilla longitudinal ' + (e.lado === 'I' ? 'izq.' : 'der.');
-    const dim = e.sec && e.sec.startsWith('Caño') ? e.sec : `${e.sec}${e.L ? ' ' + e.L.toFixed(2) + (e.H ? '×' + e.H.toFixed(2) : '') : ''}`;
+    const dim = e.sec && e.sec.startsWith('Caño') ? e.sec : `${secAlc(e)}${e.L ? ' ' + e.L.toFixed(2) + (e.H ? '×' + e.H.toFixed(2) : '') : ''}`;
     let x = `${e.cant > 1 ? e.cant + ' × ' : ''}${dim} · L ${e.lon ?? '—'} m · ${e.estado}`;
     if (e.ci != null) x += ` · CD ${f2(e.ci)}${e.ce != null ? ' → ' + f2(e.ce) : ''}`;
     if (e.prot) x += ` · protección: gaviones ${e.prot.gav?.vol ?? '—'} m³, colchoneta ${e.prot.col?.sup ?? '—'} m²`;
@@ -319,8 +340,9 @@ function dibujarElem(e) {
     const L_ = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, ux = (B[0] - A[0]) / L_, uy = (B[1] - A[1]) / L_, ala = Math.max(2, Math.min(5, L_ * 0.3));
     const alas = (P, sx, sy) => [[P[0] + ala * (sx * .7 - sy * .7), P[1] + ala * (sy * .7 + sx * .7)], P, [P[0] + ala * (sx * .7 + sy * .7), P[1] + ala * (sy * .7 - sx * .7)]];
     ls.push(L.polyline([toLL(...A), toLL(...B)], sty));
-    ls.push(L.polyline(alas(A, -ux, -uy).map(q => toLL(...q)), sty));
-    ls.push(L.polyline(alas(B, ux, uy).map(q => toLL(...q)), sty));
+    const sa = window.__visor?.estado?.('alas-' + eid(e)) || 'pend', styA = { ...sty, color: ESTADO[sa][1] || descElem(e).c, weight: sa === 'pend' ? 5 : 7, opacity: ex && sa === 'pend' ? .6 : 1 };
+    ls.push(L.polyline(alas(A, -ux, -uy).map(q => toLL(...q)), styA));
+    ls.push(L.polyline(alas(B, ux, uy).map(q => toLL(...q)), styA));
     ls.push(L.polyline([toLL(...A), toLL(...B)], { color: '#000', weight: 22, opacity: 0, interactive: true })); // zona de toque más ancha
   } else if (e.k === 'sal') {
     // salto: rectángulo gris orientado según el eje; el borde toma el color del estado
@@ -545,7 +567,7 @@ $('chkPant').addEventListener('change', async e => { try { if (e.target.checked)
 document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && $('chkPant').checked) { try { wakeLock = await navigator.wakeLock.request('screen'); } catch {} } });
 addEventListener('resize', () => requestAnimationFrame(dibujarActivo));
 
-Object.defineProperties(window.__visor ||= {}, Object.getOwnPropertyDescriptors({ calcular, irSeccion, cerrarCajon, guardarObra, abrirObra, kvGet, VERSION, proyectar, posDesdeProg, evPerfil, puntoEje, descElem, offElem, eid, ESTADO, fprog, esc, f2, irA, refrescarElems, dbGet, dbPut, dbDel, dbAll, dibujarActivo,
+Object.defineProperties(window.__visor ||= {}, Object.getOwnPropertyDescriptors({ calcular, datosElem, irSeccion, cerrarCajon, guardarObra, abrirObra, kvGet, VERSION, proyectar, posDesdeProg, evPerfil, puntoEje, descElem, offElem, eid, ESTADO, fprog, esc, f2, irA, refrescarElems, dbGet, dbPut, dbDel, dbAll, dibujarActivo,
   grilla: (k, s, o) => grilla(G[k], s, o), get O() { return O; }, get map() { return map; }, get toLL() { return toLL; }, get ultimo() { return ultimo; }, get gps() { return estado.gps; }, get sim() { return estado.sim; } }));
 iniciar();
 }
