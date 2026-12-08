@@ -96,3 +96,17 @@ a.ancho{text-decoration:none}
 .fila3{display:flex;justify-content:space-between;align-items:center;margin:0}.fila3 button{color:var(--azul);min-height:36px}
 #cargaObras .ancho,#listaObras .ancho{margin-top:8px}
 .ic.pend{position:relative}.ic.pend::after{content:'';position:absolute;top:6px;right:6px;width:10px;height:10px;border-radius:5px;background:#e8590c;border:2px solid #fff}
+
+.caja.grande{max-width:560px;max-height:94vh}
+.chklist{border:1px solid var(--line);border-radius:10px;max-height:260px;overflow-y:auto}
+.chkfila{display:flex;align-items:center;gap:6px;padding:4px 8px;border-bottom:1px solid var(--line)}
+.chkfila label{flex:1;display:flex;align-items:center;gap:8px;min-height:40px}.chkfila input[type=checkbox]{width:22px;height:22px;flex:none}
+.chkfila .h{width:58px;flex:none;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:16px;text-align:right}
+.chkfila select{flex:none;width:112px;padding:8px 4px;border:1px solid var(--line);border-radius:8px;font-size:14px;background:#fff}
+.tarea{border:1px solid var(--line);border-radius:10px;padding:8px;margin-top:8px;display:grid;gap:6px}
+.tarea input,.tarea select{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;font-size:16px;background:#fff;min-height:40px}
+.g4{display:grid;grid-template-columns:1fr 1fr 1.15fr 52px;gap:6px}
+.tarea button{border-radius:8px;background:#eef1f3;font-size:14px;min-height:40px}.tarea .quitar{font-size:20px;color:var(--rojo)}
+.linkbtn{color:var(--azul);margin-top:8px;min-height:40px;font-size:15px}
+li.inactivo{opacity:.55}
+[hidden]{display:none!important}

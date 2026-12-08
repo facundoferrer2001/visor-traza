@@ -205,6 +205,7 @@ async function renderRegistro() {
   renderClima();
 }
 V.onRegistro = () => { renderRegistro(); cargarClima(); };
+V.reg = { kPut, kDel, kAll, pedirNombre, sincronizar, avisar, guardarFotos, pintarFotos, urlFoto, hoy, fFecha, nuevoId, WMO, get usuario() { return USUARIO; }, get clima() { return CLIMA; }, get lluvias() { return LLU; }, cargarClima };
 V.onElem = abrirElem;
 
 /* ---------- respaldo ---------- */
@@ -252,7 +253,7 @@ async function pendientes() {
   const out = [];
   for (const [k, v] of await kAll('estado')) if (!v.sincT || marcaT(v) > v.sincT) out.push(['estado', k, v]);
   for (const [k, v] of await kAll('obs')) if (!v.sincT || marcaT(v) > v.sincT) out.push(['obs', k, v]);
-  for (const [k, v] of await kAll('lluvia')) if (!v.sincT || marcaT(v) > v.sincT) out.push(['lluvia', k, v]);
+  for (const st of ['lluvia', 'cat', 'parte']) for (const [k, v] of await kAll(st)) if (!v.sincT || marcaT(v) > v.sincT) out.push([st, k, v]);
   const bor = (await V.dbGet('kv', OB() + 'borrados')) || [];
   return [out, bor];
 }
@@ -274,7 +275,7 @@ async function sincronizar(manual) {
       let data;
       if (tipo === 'estado') { const e = V.O.elems.find(x => V.eid(x) === id); const pro = id.startsWith('pro-'); data = { titulo: pro ? 'Protección alcantarilla ' + V.fprog(rec.prog) : e ? V.descElem(e).t : id, tipo: pro ? 'Protección' : e?.k === 'sal' ? 'Salto' : e?.tipo ? 'Alcantarilla ' + e.tipo.toLowerCase() : '', prog: rec.prog, st: rec.st, fecha: rec.fecha, nota: rec.nota, fotosUrl, autor: rec.autor }; }
       else if (tipo === 'obs') data = { ...rec, fotosUrl };
-      else data = { mm: rec.mm, autor: rec.autor };
+      else data = { mm: rec.mm, autor: rec.autor, titulo: rec.titulo, fotosUrl };
       const { sincT, ...limpio } = rec; data.rec = limpio;
       await post(url, { tipo, obra, id, data });
       rec.sincT = Date.now(); await kPut(tipo, id, rec);
@@ -294,7 +295,7 @@ async function indicador() {
 async function bajar(url, obra) {
   const j = await post(url, { tipo: 'pull', obra });
   let cambios = 0;
-  for (const tipo of ['estado', 'obs', 'lluvia']) {
+  for (const tipo of ['estado', 'obs', 'lluvia', 'cat', 'parte']) {
     const loc = Object.fromEntries(await kAll(tipo)); const srv = new Set();
     for (const [id, r] of j[tipo] || []) {
       srv.add(id); const l = loc[id];
@@ -302,7 +303,7 @@ async function bajar(url, obra) {
     }
     if (tipo === 'obs') for (const [id, l] of Object.entries(loc)) if (l.sincT && !srv.has(id) && marcaT(l) <= l.sincT) { await kDel('obs', id); cambios++; }
   }
-  if (cambios) { EST = Object.fromEntries(await kAll('estado')); OBS = (await kAll('obs')).map(x => x[1]).sort((a, b) => b.t - a.t); LLU = Object.fromEntries(await kAll('lluvia')); V.refrescarElems(); dibujarObs(); renderRegistro(); }
+  if (cambios) { V.onPull?.(); EST = Object.fromEntries(await kAll('estado')); OBS = (await kAll('obs')).map(x => x[1]).sort((a, b) => b.t - a.t); LLU = Object.fromEntries(await kAll('lluvia')); V.refrescarElems(); dibujarObs(); renderRegistro(); }
 }
 
 /* ---------- usuario y equipo ---------- */

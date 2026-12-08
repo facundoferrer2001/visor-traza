@@ -1,0 +1,213 @@
+/* Partes diarios: listas de frentes, personal y equipos, y un parte por día y por frente. */
+{
+const V = window.__visor;
+const R = () => V.reg;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? null : n; };
+const COND = ['Normal', 'Parcial por lluvia', 'Sin actividad por lluvia', 'Sin actividad (otro motivo)'];
+const UNIDADES = ['m³', 'm²', 'm', 'ml', 'u', 't', 'h', 'gl', 'kg'];
+const CLASES = { frente: 'Frentes', pers: 'Personal', eq: 'Equipos' };
+
+let CAT = {};      // id -> registro de catálogo
+let PARTES = {};   // id -> parte
+
+function parseProg(t) {
+  t = String(t ?? '').trim(); if (!t) return null;
+  const m = t.match(/^(-?\d+)\s*\+\s*(\d+(?:[.,]\d+)?)$/); if (m) return +m[1] * 1000 + +m[2].replace(',', '.');
+  return num(t);
+}
+const fp = s => s == null ? '' : V.fprog(s).replace(/\.0$/, '');
+const activos = clase => Object.entries(CAT).filter(([, c]) => c.clase === clase && c.activo !== false).sort((a, b) => String(a[1].nombre || a[1].interno).localeCompare(String(b[1].nombre || b[1].interno)));
+const nombreCat = c => c.clase === 'eq' ? `${c.interno || ''} ${c.desc || ''}`.trim() : c.nombre;
+
+async function cargar() {
+  CAT = Object.fromEntries(await R().kAll('cat'));
+  PARTES = Object.fromEntries(await R().kAll('parte'));
+  renderLista();
+}
+
+/* ---------- lista de partes (pestaña) ---------- */
+function renderLista() {
+  const el = $('ptLista'); if (!el) return;
+  const L = Object.entries(PARTES).sort((a, b) => b[1].fecha.localeCompare(a[1].fecha) || String(a[1].frenteNombre).localeCompare(String(b[1].frenteNombre)));
+  if (!L.length) { el.innerHTML = '<li><span class="t">Todavía no hay partes. Cargá primero los frentes, el personal y los equipos, y después tocá "Nuevo parte".</span></li>'; return; }
+  el.innerHTML = L.slice(0, 80).map(([id, p]) => {
+    const hh = (p.personal || []).reduce((s, x) => s + (+x.horas || 0), 0);
+    return `<li class="click" data-parte="${esc(id)}"><span class="d">${esc(R().fFecha(p.fecha).slice(0, 5))}</span><span class="t"><b>${esc(p.frenteNombre || 'Sin frente')}</b>${p.cerrado ? '' : ' · <span class="est ejec">Borrador</span>'}<br>${(p.personal || []).length} personas (${hh} h) · ${(p.equipos || []).length} equipos · ${(p.tareas || []).length} tareas${p.cond && p.cond !== 'Normal' ? ' · ' + esc(p.cond) : ''}${p.autor ? ' · ' + esc(p.autor) : ''}</span></li>`;
+  }).join('');
+}
+
+/* ---------- catálogos ---------- */
+let claseCat = 'frente', catEdit = null;
+function abrirCat(clase) { if (clase) claseCat = clase; catEdit = null; renderCat(); $('mCat').hidden = false; }
+function renderCat() {
+  document.querySelectorAll('#catSeg button').forEach(b => b.classList.toggle('act', b.dataset.c === claseCat));
+  const L = Object.entries(CAT).filter(([, c]) => c.clase === claseCat).sort((a, b) => (a[1].activo === false) - (b[1].activo === false) || String(nombreCat(a[1])).localeCompare(String(nombreCat(b[1]))));
+  $('catLista').innerHTML = L.map(([id, c]) => `<li class="click${c.activo === false ? ' inactivo' : ''}" data-cat="${esc(id)}"><span class="t"><b>${esc(nombreCat(c))}</b>${c.activo === false ? ' (inactivo)' : ''}<br><span class="nota">${esc(claseCat === 'frente' ? [c.desde != null ? fp(c.desde) + ' a ' + fp(c.hasta) : '', c.resp].filter(Boolean).join(' · ') : claseCat === 'pers' ? [c.funcion, c.empresa].filter(Boolean).join(' · ') : c.prop || '')}</span></span></li>`).join('') || `<li><span class="t">No hay ${CLASES[claseCat].toLowerCase()} cargados todavía.</span></li>`;
+  formCat();
+}
+function formCat() {
+  const c = catEdit ? CAT[catEdit] : {};
+  const campos = {
+    frente: [['nombre', 'Nombre del frente', 'Ej.: Frente 1 – Terraplén'], ['desde', 'Prog. desde', '0+000'], ['hasta', 'Prog. hasta', '5+000'], ['resp', 'Responsable', '']],
+    pers: [['nombre', 'Nombre y apellido', ''], ['funcion', 'Función', 'Ej.: Oficial, Ayudante, Maquinista'], ['empresa', 'Empresa', 'Propia o subcontrato']],
+    eq: [['interno', 'Interno / patente', 'Ej.: MN-12'], ['desc', 'Descripción', 'Ej.: Motoniveladora CAT 140'], ['prop', 'Propio o alquilado', 'Propio']],
+  }[claseCat];
+  $('catForm').innerHTML = `<h4>${catEdit ? 'Editar' : 'Agregar'}</h4>` + campos.map(([k, l, ph]) => `<label class="lbl">${esc(l)} <input data-k="${k}" value="${esc(k === 'desde' || k === 'hasta' ? fp(c[k]) : c[k] ?? '')}" placeholder="${esc(ph)}" ${k === 'desde' || k === 'hasta' ? 'inputmode="decimal"' : ''}></label>`).join('')
+    + (catEdit ? `<label class="chk"><input type="checkbox" id="catActivo" ${c.activo === false ? '' : 'checked'}> Activo</label>` : '')
+    + `<div class="botones"><button type="button" class="ancho sec" id="catNuevo">${catEdit ? 'Cancelar' : 'Limpiar'}</button><button type="button" class="ancho" id="catGuardar">Guardar</button></div>`;
+}
+async function guardarCat() {
+  if (!(await R().pedirNombre())) return;
+  const v = {}; $('catForm').querySelectorAll('input[data-k]').forEach(i => v[i.dataset.k] = i.value.trim());
+  if (!(v.nombre || v.interno)) { R().avisar('Completá el nombre'); return; }
+  if ('desde' in v) { v.desde = parseProg(v.desde); v.hasta = parseProg(v.hasta); }
+  const id = catEdit || R().nuevoId(claseCat);
+  const rec = { ...(CAT[id] || {}), ...v, clase: claseCat, activo: catEdit ? $('catActivo').checked : true, t: Date.now(), autor: R().usuario };
+  await R().kPut('cat', id, rec); CAT[id] = rec; catEdit = null; renderCat(); R().sincronizar(); R().avisar('Guardado');
+}
+
+/* ---------- parte ---------- */
+let P = null, pFotos = [];
+function nuevoParte(base) {
+  const fecha = R().hoy();
+  P = { id: null, fecha, frente: '', frenteNombre: '', cond: 'Normal', lluvia: null, hPerdidas: null, personal: [], equipos: [], tareas: [], novedades: '', fotos: [], cerrado: false };
+  if (base) { P.frente = base.frente; P.frenteNombre = base.frenteNombre; P.personal = (base.personal || []).map(x => ({ ...x })); P.equipos = (base.equipos || []).map(x => ({ ...x })); P.tareas = (base.tareas || []).map(t => ({ ...t, cant: null })); }
+  abrirParte();
+}
+function abrirParte(id) {
+  if (id) P = JSON.parse(JSON.stringify(PARTES[id])), P.id = id;
+  pFotos = [...(P.fotos || [])];
+  $('ptTit').textContent = P.id ? 'Parte diario' : 'Nuevo parte diario';
+  $('ptFecha').value = P.fecha;
+  $('ptFrente').innerHTML = '<option value="">Sin frente</option>' + activos('frente').map(([k, c]) => `<option value="${esc(k)}">${esc(c.nombre)}</option>`).join('') + (P.frente && !CAT[P.frente] ? `<option value="${esc(P.frente)}">${esc(P.frenteNombre)}</option>` : '');
+  $('ptFrente').value = P.frente || '';
+  $('ptCond').innerHTML = COND.map(c => `<option>${esc(c)}</option>`).join(''); $('ptCond').value = P.cond || 'Normal';
+  $('ptLluvia').value = P.lluvia ?? ''; $('ptHPerd').value = P.hPerdidas ?? '';
+  $('ptNov').value = P.novedades || '';
+  $('ptCopiar').hidden = !!P.id; $('ptBorrar').hidden = !P.id;
+  climaParte(); renderPers(); renderEq(); renderTareas();
+  R().pintarFotos($('ptFotos'), pFotos, quitarFoto);
+  $('mParte').hidden = false; $('mParte').scrollTop = 0;
+}
+function quitarFoto(id) { pFotos = pFotos.filter(x => x !== id); R().pintarFotos($('ptFotos'), pFotos, quitarFoto); }
+function climaParte() {
+  const f = $('ptFecha').value, C = R().clima?.d, LL = R().lluvias;
+  let txt = '';
+  if (C) { const i = C.daily.time.indexOf(f); if (i >= 0) { txt = `${R().WMO[C.daily.weather_code[i]] || ''}, ${Math.round(C.daily.temperature_2m_min[i])}° / ${Math.round(C.daily.temperature_2m_max[i])}°, lluvia estimada ${(C.daily.precipitation_sum[i] ?? 0).toFixed(1)} mm`; if ($('ptLluvia').value === '' && !P.id) $('ptLluvia').value = LL[f]?.mm ?? (C.daily.precipitation_sum[i] ?? 0).toFixed(1); } }
+  if (LL[f] && $('ptLluvia').value === '') $('ptLluvia').value = LL[f].mm;
+  P.climaTxt = txt || P.climaTxt || '';
+  $('ptClima').textContent = P.climaTxt ? 'Clima: ' + P.climaTxt + (LL[f] ? ` · pluviómetro ${LL[f].mm} mm` : '') : 'Sin datos de clima para esa fecha (se completan con señal).';
+}
+function renderPers() {
+  const sel = new Map(P.personal.map(x => [x.id, x]));
+  const L = activos('pers'); P.personal.forEach(x => { if (!L.find(([k]) => k === x.id)) L.push([x.id, { nombre: x.nombre, funcion: x.funcion, empresa: x.empresa }]); });
+  $('ptPers').innerHTML = L.map(([k, c]) => { const s = sel.get(k); return `<div class="chkfila"><label><input type="checkbox" data-id="${esc(k)}" ${s ? 'checked' : ''}> <span>${esc(c.nombre)} <span class="nota">${esc(c.funcion || '')}</span></span></label><input class="h" data-h="${esc(k)}" inputmode="decimal" value="${s ? esc(s.horas ?? '') : ''}" placeholder="h" aria-label="Horas"></div>`; }).join('') || '<p class="nota">No hay personal cargado. Agregalo en "Frentes, personal y equipos".</p>';
+  $('ptPersN').textContent = `${P.personal.length} · ${P.personal.reduce((s, x) => s + (+x.horas || 0), 0)} h`;
+}
+function renderEq() {
+  const sel = new Map(P.equipos.map(x => [x.id, x]));
+  const L = activos('eq'); P.equipos.forEach(x => { if (!L.find(([k]) => k === x.id)) L.push([x.id, { interno: x.interno, desc: x.desc }]); });
+  $('ptEq').innerHTML = L.map(([k, c]) => { const s = sel.get(k); return `<div class="chkfila"><label><input type="checkbox" data-id="${esc(k)}" ${s ? 'checked' : ''}> <span>${esc(c.interno || '')} <span class="nota">${esc(c.desc || '')}</span></span></label><select data-e="${esc(k)}" aria-label="Estado">${['Operativo', 'Parado', 'En reparación'].map(o => `<option ${s?.estado === o ? 'selected' : ''}>${o}</option>`).join('')}</select><input class="h" data-h="${esc(k)}" inputmode="decimal" value="${s ? esc(s.horas ?? '') : ''}" placeholder="h" aria-label="Horas"></div>`; }).join('') || '<p class="nota">No hay equipos cargados. Agregalos en "Frentes, personal y equipos".</p>';
+  $('ptEqN').textContent = `${P.equipos.length} · ${P.equipos.reduce((s, x) => s + (+x.horas || 0), 0)} h`;
+}
+function leerChecks(cont, lista, clase) {
+  const out = [];
+  cont.querySelectorAll('input[type=checkbox][data-id]').forEach(cb => {
+    if (!cb.checked) return; const id = cb.dataset.id; const prev = lista.find(x => x.id === id) || {}; const c = CAT[id] || prev;
+    const h = cont.querySelector(`input[data-h="${CSS.escape(id)}"]`).value; const e = cont.querySelector(`select[data-e="${CSS.escape(id)}"]`);
+    out.push(clase === 'pers' ? { id, nombre: c.nombre, funcion: c.funcion || '', empresa: c.empresa || '', horas: num(h) } : { id, interno: c.interno || '', desc: c.desc || '', horas: num(h), estado: e ? e.value : 'Operativo' });
+  });
+  return out;
+}
+function renderTareas() {
+  const hist = [...new Set(Object.values(PARTES).flatMap(p => (p.tareas || []).map(t => t.desc)).filter(Boolean))].slice(0, 60);
+  $('ptTareasDL').innerHTML = hist.map(t => `<option value="${esc(t)}">`).join('');
+  $('ptTareas').innerHTML = P.tareas.map((t, i) => `<div class="tarea" data-i="${i}">
+    <input data-f="desc" list="ptTareasDL" value="${esc(t.desc || '')}" placeholder="Tarea (ej.: Terraplén, Alcantarilla N° 12)">
+    <div class="g4"><input data-f="desde" inputmode="decimal" value="${esc(fp(t.desde))}" placeholder="Desde"><input data-f="hasta" inputmode="decimal" value="${esc(fp(t.hasta))}" placeholder="Hasta"><select data-f="lado">${['Ambos', 'Izq', 'Der', 'Eje'].map(o => `<option ${t.lado === o ? 'selected' : ''}>${o}</option>`).join('')}</select><button type="button" class="aqui" title="Usar mi progresiva">aquí</button></div>
+    <div class="g4"><input data-f="cant" inputmode="decimal" value="${esc(t.cant ?? '')}" placeholder="Cantidad"><input data-f="unidad" list="ptUniDL" value="${esc(t.unidad || '')}" placeholder="Unidad"><input data-f="obs" value="${esc(t.obs || '')}" placeholder="Obs."><button type="button" class="quitar" aria-label="Quitar tarea">×</button></div></div>`).join('') || '<p class="nota">Sin tareas cargadas.</p>';
+  $('ptUniDL').innerHTML = UNIDADES.map(u => `<option value="${u}">`).join('');
+}
+function leerTareas() {
+  return [...$('ptTareas').querySelectorAll('.tarea')].map(d => { const g = f => d.querySelector(`[data-f=${f}]`).value.trim(); return { desc: g('desc'), desde: parseProg(g('desde')), hasta: parseProg(g('hasta')), lado: g('lado'), cant: num(g('cant')), unidad: g('unidad'), obs: g('obs') }; }).filter(t => t.desc || t.cant != null);
+}
+function leerForm() {
+  P.fecha = $('ptFecha').value || R().hoy(); P.frente = $('ptFrente').value; P.frenteNombre = P.frente ? (CAT[P.frente]?.nombre || P.frenteNombre) : '';
+  P.cond = $('ptCond').value; P.lluvia = num($('ptLluvia').value); P.hPerdidas = num($('ptHPerd').value);
+  P.personal = leerChecks($('ptPers'), P.personal, 'pers'); P.equipos = leerChecks($('ptEq'), P.equipos, 'eq'); P.tareas = leerTareas();
+  P.novedades = $('ptNov').value.trim(); P.fotos = pFotos;
+}
+async function guardarParte(cerrar) {
+  leerForm(); if (!(await R().pedirNombre())) return;
+  const id = P.id || `${P.fecha}-${P.frente || 'general'}`;
+  if (!P.id && PARTES[id]) { R().avisar('Ya hay un parte de ese día para ese frente. Abrilo desde la lista.'); return; }
+  const prev = PARTES[id];
+  const rec = { ...P, id: undefined, cerrado: cerrar || P.cerrado, autor: prev?.autor || R().usuario, editadoPor: R().usuario, t: prev?.t || Date.now(), tMod: Date.now() };
+  delete rec.id;
+  await R().kPut('parte', id, rec); PARTES[id] = rec; P.id = id;
+  (prev?.fotos || []).filter(f => !pFotos.includes(f)).forEach(f => V.dbDel('fotos', f));
+  $('mParte').hidden = true; renderLista(); R().sincronizar(); R().avisar(cerrar ? 'Parte cerrado' : 'Parte guardado');
+}
+async function borrarParte() {
+  const b = $('ptBorrar'); if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Tocá de nuevo para borrar'; return; }
+  delete b.dataset.ok; b.textContent = 'Borrar';
+  await R().kDel('parte', P.id); delete PARTES[P.id]; $('mParte').hidden = true; renderLista();
+  R().avisar('Parte borrado en este teléfono. Si ya estaba en Drive, borralo también de la planilla.');
+}
+function copiarAnterior() {
+  leerForm();
+  const prev = Object.values(PARTES).filter(p => p.fecha < P.fecha && (!P.frente || p.frente === P.frente)).sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
+  if (!prev) { R().avisar('No hay un parte anterior para copiar'); return; }
+  const f = P.fecha; nuevoParte(prev); P.fecha = f; $('ptFecha').value = f; climaParte(); R().avisar('Copiado del ' + R().fFecha(prev.fecha) + '. Revisá horas y cantidades.');
+}
+function resumen(p) {
+  const hh = p.personal.reduce((s, x) => s + (+x.horas || 0), 0);
+  const L = [`*Parte diario* – ${V.O?.nombre || ''}`, `${R().fFecha(p.fecha)}${p.frenteNombre ? ' – ' + p.frenteNombre : ''}`, ''];
+  if (p.climaTxt) L.push(`Clima: ${p.climaTxt}`);
+  L.push(`Condición: ${p.cond}${p.lluvia != null ? ` · lluvia ${p.lluvia} mm` : ''}${p.hPerdidas ? ` · ${p.hPerdidas} h perdidas` : ''}`);
+  L.push(`Personal: ${p.personal.length} (${hh} h)`);
+  if (p.equipos.length) L.push(`Equipos: ${p.equipos.map(e => `${e.interno}${e.horas ? ' ' + e.horas + ' h' : ''}${e.estado !== 'Operativo' ? ' (' + e.estado.toLowerCase() + ')' : ''}`).join(', ')}`);
+  if (p.tareas.length) { L.push('', '*Tareas*'); p.tareas.forEach(t => L.push(`• ${t.desc}${t.desde != null ? ' ' + fp(t.desde) + (t.hasta != null ? ' a ' + fp(t.hasta) : '') : ''}${t.lado && t.lado !== 'Ambos' ? ' ' + t.lado.toLowerCase() : ''}${t.cant != null ? ': ' + t.cant + ' ' + (t.unidad || '') : ''}${t.obs ? ' (' + t.obs + ')' : ''}`)); }
+  if (p.novedades) L.push('', '*Novedades*', p.novedades);
+  L.push('', `Cargó: ${p.autor || R().usuario || ''}`);
+  return L.join('\n');
+}
+async function compartir() {
+  leerForm(); const txt = resumen({ ...P, autor: PARTES[P.id]?.autor });
+  try { if (navigator.share) await navigator.share({ text: txt }); else { await navigator.clipboard.writeText(txt); R().avisar('Resumen copiado'); } }
+  catch (e) { if (e.name !== 'AbortError') { try { await navigator.clipboard.writeText(txt); R().avisar('Resumen copiado'); } catch { R().avisar('No se pudo compartir'); } } }
+}
+function aquiProg(btn) {
+  const u = V.ultimo; if (!u) return; const d = btn.closest('.tarea');
+  const a = d.querySelector('[data-f=desde]'), b = d.querySelector('[data-f=hasta]');
+  if (!a.value) a.value = fp(Math.round(u.s)); else b.value = fp(Math.round(u.s));
+}
+
+/* ---------- eventos ---------- */
+V.onPartes = cargar;
+const prevPull = V.onPull; V.onPull = () => { prevPull?.(); cargar(); };
+window.addEventListener('visor-listo', () => setTimeout(cargar, 300));
+$('ptNuevo').addEventListener('click', () => nuevoParte());
+$('ptCat').addEventListener('click', () => abrirCat());
+$('ptLista').addEventListener('click', e => { const li = e.target.closest('[data-parte]'); if (li) abrirParte(li.dataset.parte); });
+$('catSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { claseCat = b.dataset.c; catEdit = null; renderCat(); } });
+$('catLista').addEventListener('click', e => { const li = e.target.closest('[data-cat]'); if (li) { catEdit = li.dataset.cat; formCat(); $('catForm').scrollIntoView({ behavior: 'smooth' }); } });
+$('catForm').addEventListener('click', e => { if (e.target.id === 'catGuardar') guardarCat(); else if (e.target.id === 'catNuevo') { catEdit = null; formCat(); } });
+$('catCerrar').addEventListener('click', () => { $('mCat').hidden = true; if (!$('mParte').hidden && P) abrirParte(); });
+$('ptCerrarCat').addEventListener('click', () => { leerForm(); abrirCat(); });
+$('ptFecha').addEventListener('change', climaParte);
+$('ptPers').addEventListener('change', e => { if (e.target.matches('input[type=checkbox]')) { const h = $('ptPers').querySelector(`input[data-h="${CSS.escape(e.target.dataset.id)}"]`); if (e.target.checked && !h.value) h.value = 9; P.personal = leerChecks($('ptPers'), P.personal, 'pers'); renderPers(); } else if (e.target.dataset.h) { P.personal = leerChecks($('ptPers'), P.personal, 'pers'); $('ptPersN').textContent = `${P.personal.length} · ${P.personal.reduce((s, x) => s + (+x.horas || 0), 0)} h`; } });
+$('ptEq').addEventListener('change', e => { if (e.target.matches('input[type=checkbox]')) { const h = $('ptEq').querySelector(`input[data-h="${CSS.escape(e.target.dataset.id)}"]`); if (e.target.checked && !h.value) h.value = 8; } P.equipos = leerChecks($('ptEq'), P.equipos, 'eq'); $('ptEqN').textContent = `${P.equipos.length} · ${P.equipos.reduce((s, x) => s + (+x.horas || 0), 0)} h`; });
+$('ptTodosPers').addEventListener('click', () => { $('ptPers').querySelectorAll('input[type=checkbox]').forEach(c => { if (!c.checked) { c.checked = true; const h = $('ptPers').querySelector(`input[data-h="${CSS.escape(c.dataset.id)}"]`); if (!h.value) h.value = 9; } }); P.personal = leerChecks($('ptPers'), P.personal, 'pers'); renderPers(); });
+$('ptAddTarea').addEventListener('click', () => { P.tareas = leerTareas(); P.tareas.push({ desc: '', lado: 'Ambos' }); renderTareas(); $('ptTareas').lastElementChild?.querySelector('input')?.focus(); });
+$('ptTareas').addEventListener('click', e => { if (e.target.classList.contains('quitar')) { e.target.closest('.tarea').remove(); P.tareas = leerTareas(); } else if (e.target.classList.contains('aqui')) aquiProg(e.target); });
+$('ptFile').addEventListener('change', async e => { const ids = await R().guardarFotos(e.target.files); pFotos.push(...ids); R().pintarFotos($('ptFotos'), pFotos, quitarFoto); e.target.value = ''; });
+$('ptGuardar').addEventListener('click', () => guardarParte(false));
+$('ptCerrarParte').addEventListener('click', () => guardarParte(true));
+$('ptCancelar').addEventListener('click', () => { $('mParte').hidden = true; });
+$('ptCopiar').addEventListener('click', copiarAnterior);
+$('ptCompartir').addEventListener('click', compartir);
+$('ptBorrar').addEventListener('click', borrarParte);
+}

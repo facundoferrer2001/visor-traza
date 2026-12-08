@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.4.1';
+const VERSION = '0.5.0';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -23,8 +23,8 @@ let _db = null;
 function idb() {
   if (_db) return _db;
   _db = new Promise((res, rej) => {
-    const r = indexedDB.open('visor-traza', 2);
-    r.onupgradeneeded = () => { for (const n of ['kv', 'estado', 'obs', 'fotos', 'lluvia']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); };
+    const r = indexedDB.open('visor-traza', 3);
+    r.onupgradeneeded = () => { for (const n of ['kv', 'estado', 'obs', 'fotos', 'lluvia', 'cat', 'parte']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); };
     r.onsuccess = () => res(r.result); r.onerror = () => { _db = null; rej(r.error); };
   });
   return _db;
@@ -301,7 +301,7 @@ function arrancarGps() {
 function canvas(cv) { const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1; cv.width = r.width * dpr; cv.height = r.height * dpr; const c = cv.getContext('2d'); c.scale(dpr, dpr); return [c, r.width, r.height]; }
 function dibujarActivo() {
   const t = document.querySelector('.tabs .act')?.dataset.t;
-  if (t === 'perfil') dibujarPerfil(); else if (t === 'seccion') dibujarSeccion(); else if (t === 'registro') window.__visor.onRegistro?.();
+  if (t === 'perfil') dibujarPerfil(); else if (t === 'seccion') dibujarSeccion(); else if (t === 'registro') window.__visor.onRegistro?.(); else if (t === 'partes') window.__visor.onPartes?.();
 }
 function ejes(c, W, H, x0, x1, z0, z1, pad, fx, fz) {
   c.font = '11px system-ui'; c.fillStyle = '#5a6670'; c.strokeStyle = '#e6eaed'; c.lineWidth = 1;
