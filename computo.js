@@ -24,12 +24,13 @@ function cantidadAuto(n, desde, hasta) {
 /* avance ejecutado por ítem */
 async function calcular() {
   const R = V.reg; const partes = (await R.kAll('parte')).map(x => x[1]); const est = Object.fromEntries(await R.kAll('estado'));
-  const ej = {}, eventos = [];
-  for (const p of partes) for (const t of p.tareas || []) if (t.item && t.cant != null) { ej[t.item] = (ej[t.item] || 0) + t.cant; eventos.push([p.fecha, t.item, t.cant]); }
+  const ej = {}, eventos = [], B = C().base, desdeB = f => !B || String(f || '') > B.fecha;
+  if (B) for (const [n, q] of Object.entries(B.cant)) if (q) { ej[n] = q; eventos.push([B.fecha, +n, q]); }
+  for (const p of partes) for (const t of p.tareas || []) if (t.item && t.cant != null && desdeB(p.fecha)) { ej[t.item] = (ej[t.item] || 0) + t.cant; eventos.push([p.fecha, t.item, t.cant]); }
   for (const it of C().items.filter(i => i.modo === 'elementos')) {
     for (const e of V.O.elems) {
-      if (e.k === 'sal' && est['sal-' + e.prog]?.st === 'term') { const v = e[it.campo]?.[it.campo === 'gav' ? 'vol' : 'sup'] || 0; ej[it.n] = (ej[it.n] || 0) + v; eventos.push([est['sal-' + e.prog].fecha, it.n, v]); }
-      if (e.prot && est['pro-' + e.prot.prog]?.st === 'term') { const v = e.prot[it.campo]?.[it.campo === 'gav' ? 'vol' : 'sup'] || 0; ej[it.n] = (ej[it.n] || 0) + v; eventos.push([est['pro-' + e.prot.prog].fecha, it.n, v]); }
+      if (e.k === 'sal' && est['sal-' + e.prog]?.st === 'term' && desdeB(est['sal-' + e.prog].fecha)) { const v = e[it.campo]?.[it.campo === 'gav' ? 'vol' : 'sup'] || 0; ej[it.n] = (ej[it.n] || 0) + v; eventos.push([est['sal-' + e.prog].fecha, it.n, v]); }
+      if (e.prot && est['pro-' + e.prot.prog]?.st === 'term' && desdeB(est['pro-' + e.prot.prog].fecha)) { const v = e.prot[it.campo]?.[it.campo === 'gav' ? 'vol' : 'sup'] || 0; ej[it.n] = (ej[it.n] || 0) + v; eventos.push([est['pro-' + e.prot.prog].fecha, it.n, v]); }
     }
   }
   return { ej, eventos: eventos.sort((a, b) => String(a[0]).localeCompare(String(b[0]))) };
@@ -43,25 +44,33 @@ async function abrir() {
   if (P) {
     const tot = filas.reduce((s, f) => s + (f.monto || 0), 0), totP = filas.reduce((s, f) => s + (f.montoP || 0), 0);
     cab = `<div class="kpi"><div><span class="nota">Avance de la obra</span><b>${fmt(tot / totP * 100, 1)} %</b></div><div><span class="nota">Ejecutado</span><b>${pesos(tot)}</b></div><div><span class="nota">Proyección total</span><b>${pesos(totP)}</b></div></div>`;
-    cab += curva(eventos, P, totP);
+    cab += curva(eventos, P, totP, PRECIOS.plan);
   } else cab = '<p class="nota">Los montos y el avance total en pesos se ven solo en el teléfono que tenga cargados los precios.</p>';
+  if (C().base) cab += `<p class="nota">Incluye lo ejecutado hasta el ${esc(V.reg.fFecha(C().base.fecha))} (${esc(C().base.fuente)}). Lo cargado en partes y elementos se suma desde el día siguiente.</p>`;
   $('avCab').innerHTML = cab;
   $('avItems').innerHTML = filas.map(f => `<div class="avi"><div class="avn"><span><b>${f.it.n}.</b> ${esc(corto(f.it.desc))}</span><b>${fmt(f.pct * 100, 1)} %</b></div>
     <div class="avb"><i class="t" style="width:${Math.min(100, f.pct * 100)}%"></i></div>
     <div class="nota">${fmt(f.e, f.it.un === 'Ha' ? 2 : 1)} de ${fmt(f.it.proy || f.it.contr, 1)} ${esc(f.it.un)} (contractual ${fmt(f.it.contr, 1)})${f.monto != null ? ' · ' + pesos(f.monto) : ''}${f.it.modo === 'elementos' ? ' · según saltos y protecciones terminados' : f.it.modo === 'manual' ? '' : ' · se carga en los partes'}</div></div>`).join('');
   $('mAvance').hidden = false;
 }
-function curva(eventos, P, totP) {
-  if (new Set(eventos.map(e => e[0])).size < 2) return '<p class="nota">La curva de avance aparece cuando haya registros de al menos dos días.</p>';
+function curva(eventos, P, totP, plan) {
   const pts = []; let acc = 0;
   for (const [f, n, q] of eventos) { acc += (P[n] || 0) * q; if (pts.length && pts[pts.length - 1][0] === f) pts[pts.length - 1][1] = acc; else pts.push([f, acc]); }
-  const W = 320, H = 120, t0 = new Date(pts[0][0]).getTime(), t1 = Math.max(t0 + 864e5, new Date(pts[pts.length - 1][0]).getTime());
-  const ymax = Math.max(...pts.map(p => p[1])) || 1;
-  const X = f => 30 + (new Date(f).getTime() - t0) / (t1 - t0) * (W - 40), Y = v => H - 18 - v / ymax * (H - 30);
-  const d = pts.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join(' ');
-  return `<h4>Avance acumulado en el tiempo</h4><svg viewBox="0 0 ${W} ${H}" class="curva" role="img" aria-label="Curva de avance"><line x1="30" y1="${H - 18}" x2="${W - 10}" y2="${H - 18}" stroke="#ccd"/><path d="${d}" fill="none" stroke="#2b8a3e" stroke-width="2.5"/>
-    <text x="30" y="${H - 4}" font-size="10" fill="#5a6670">${esc(V.reg.fFecha(pts[0][0]))}</text><text x="${W - 10}" y="${H - 4}" font-size="10" fill="#5a6670" text-anchor="end">${esc(V.reg.fFecha(pts[pts.length - 1][0]))}</text>
-    <text x="${X(pts[pts.length - 1][0]) - 4}" y="${Y(ymax) - 4}" font-size="11" font-weight="600" text-anchor="end" fill="#14191c">${fmt(ymax / totP * 100, 1)} %</text></svg>`;
+  const pl = plan?.length ? plan.map(([f, v]) => [f, v / plan[plan.length - 1][1]]) : [];
+  const ej = pts.map(([f, v]) => [f, v / totP]);
+  if (ej.length < 2 && !pl.length) return '<p class="nota">La curva de avance aparece cuando haya registros de al menos dos días.</p>';
+  const hoy = V.reg.hoy(), todas = [...pl, ...ej].map(p => p[0]).concat(hoy).sort();
+  const W = 320, H = 130, t0 = new Date(todas[0]).getTime(), t1 = Math.max(t0 + 864e5, new Date(todas[todas.length - 1]).getTime());
+  const X = f => 30 + (new Date(f).getTime() - t0) / (t1 - t0) * (W - 40), Y = v => H - 18 - Math.min(1, v) * (H - 30);
+  const linea = a => a.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join(' ');
+  const u = ej[ej.length - 1];
+  return `<h4>Avance acumulado en el tiempo</h4><svg viewBox="0 0 ${W} ${H}" class="curva" role="img" aria-label="Curva de avance"><line x1="30" y1="${H - 18}" x2="${W - 10}" y2="${H - 18}" stroke="#ccd"/><line x1="30" y1="${Y(1)}" x2="${W - 10}" y2="${Y(1)}" stroke="#eef"/>
+    <text x="26" y="${Y(1) + 3}" font-size="9" fill="#5a6670" text-anchor="end">100</text><text x="26" y="${Y(0.5) + 3}" font-size="9" fill="#5a6670" text-anchor="end">50</text>
+    ${pl.length ? `<path d="${linea(pl)}" fill="none" stroke="#868e96" stroke-width="1.5" stroke-dasharray="4 3"/>` : ''}
+    ${ej.length > 1 ? `<path d="${linea(ej)}" fill="none" stroke="#2b8a3e" stroke-width="2.5"/>` : ''}
+    ${u ? `<circle cx="${X(u[0])}" cy="${Y(u[1])}" r="3.5" fill="#2b8a3e"/><text x="${X(u[0]) - 6}" y="${Y(u[1]) - 6}" font-size="11" font-weight="600" text-anchor="end" fill="#14191c">${fmt(u[1] * 100, 1)} %</text>` : ''}
+    <text x="30" y="${H - 4}" font-size="10" fill="#5a6670">${esc(V.reg.fFecha(todas[0]))}</text><text x="${W - 10}" y="${H - 4}" font-size="10" fill="#5a6670" text-anchor="end">${esc(V.reg.fFecha(todas[todas.length - 1]))}</text></svg>
+    ${pl.length ? '<p class="nota"><span style="color:#2b8a3e">━</span> ejecutado · <span style="color:#868e96">┅</span> plan de trabajos</p>' : ''}`;
 }
 async function cargarPrecios(ev) {
   const f = ev.target.files[0]; if (!f) return;
