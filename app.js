@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.7.2';
+const VERSION = '0.7.3';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -297,12 +297,26 @@ function dibujarElem(e) {
   const id = eid(e); (ELAY.get(id) || []).forEach(l => elemLayer.removeLayer(l));
   const c = colorElem(e), st = estadoDe(e), ls = [];
   const abrir = () => { irA(e.prog, offElem(e), 'elemento en'); window.__visor.onElem?.(e); };
-  if (e.k === 'alc' && e.tipo === 'Transversal') {
-    const ji = e.ji ?? 8, jd = e.jd ?? 8, ex = e.estado === 'Existente' && st === 'pend';
-    ls.push(L.polyline([toLL(...puntoEje(e.prog, ji)), toLL(...puntoEje(e.prog, -jd))], { color: c, weight: st === 'pend' ? 6 : 8, opacity: ex ? .5 : 1, dashArray: ex ? '4 4' : null }));
+  if (e.k === 'alc') {
+    // alcantarilla: caño + cabezales (alas abiertas hacia afuera en cada extremo)
+    let A, B;
+    if (e.tipo === 'Transversal') { A = puntoEje(e.prog, e.ji ?? 8); B = puntoEje(e.prog, -(e.jd ?? 8)); }
+    else { const o = offElem(e), l2 = (e.lon ?? 10) / 2; A = puntoEje(e.prog - l2, o); B = puntoEje(e.prog + l2, o); }
+    const ex = e.estado === 'Existente' && st === 'pend', w = st === 'pend' ? 5 : 7, sty = { color: c, weight: w, opacity: ex ? .6 : 1, dashArray: ex ? '4 4' : null, lineCap: 'round', lineJoin: 'round' };
+    const L_ = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, ux = (B[0] - A[0]) / L_, uy = (B[1] - A[1]) / L_, ala = Math.max(2, Math.min(5, L_ * 0.3));
+    const alas = (P, sx, sy) => [[P[0] + ala * (sx * .7 - sy * .7), P[1] + ala * (sy * .7 + sx * .7)], P, [P[0] + ala * (sx * .7 + sy * .7), P[1] + ala * (sy * .7 - sx * .7)]];
+    ls.push(L.polyline([toLL(...A), toLL(...B)], sty));
+    ls.push(L.polyline(alas(A, -ux, -uy).map(q => toLL(...q)), sty));
+    ls.push(L.polyline(alas(B, ux, uy).map(q => toLL(...q)), sty));
+    ls.push(L.polyline([toLL(...A), toLL(...B)], { color: '#000', weight: 22, opacity: 0, interactive: true })); // zona de toque más ancha
+  } else if (e.k === 'sal') {
+    // salto: rectángulo gris orientado según el eje; el borde toma el color del estado
+    const o = offElem(e), P = puntoEje(e.prog, o), Q = puntoEje(e.prog + 2, o), lp = toLL(...P), lq = toLL(...Q);
+    const ang = Math.atan2(-(lq[0] - lp[0]), (lq[1] - lp[1]) * Math.cos(lp[0] * Math.PI / 180)) * 180 / Math.PI;
+    const borde = st === 'pend' ? '#495057' : c;
+    ls.push(L.marker(lp, { icon: L.divIcon({ className: 'salto', html: `<i style="transform:rotate(${ang.toFixed(1)}deg);border-color:${borde}"></i>`, iconSize: [0, 0] }), keyboard: false }));
   } else {
-    const o = offElem(e), l2 = e.k === 'alc' ? (e.lon ?? 10) / 2 : 0;
-    if (l2) ls.push(L.polyline([toLL(...puntoEje(e.prog - l2, o)), toLL(...puntoEje(e.prog + l2, o))], { color: c, weight: 6 }));
+    const o = offElem(e);
     ls.push(L.circleMarker(toLL(...puntoEje(e.prog, o)), { radius: st === 'pend' ? 5 : 7, color: '#fff', weight: 1.5, fillColor: c, fillOpacity: 1 }));
   }
   ls.forEach(l => { l.on('click', ev => { L.DomEvent.stopPropagation(ev); abrir(); }); elemLayer.addLayer(l); });

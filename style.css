@@ -157,3 +157,4 @@ button.link{color:var(--azul);font-size:15px;min-height:44px;padding:0 4px}
 .selModo button.act{background:var(--acc);color:#fff;font-weight:600}
 .kmlbl.est span{background:rgba(255,255,255,.9);color:#12343b;font-size:11px}
 .pfTri{background:none;border:0}.pfTri svg{display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+.salto{background:none;border:0}.salto i{position:absolute;left:-9px;top:-6px;width:18px;height:12px;background:#adb5bd;border:2.5px solid #495057;border-radius:2px;box-sizing:border-box;box-shadow:0 1px 3px rgba(0,0,0,.5)}
