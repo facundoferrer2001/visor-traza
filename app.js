@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.6.1';
+const VERSION = '0.7.0';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -43,16 +43,35 @@ async function iniciar() {
   if (!txt) {
     try { const r = await fetch('data/obra.json', { cache: 'no-cache' }); if (r.ok) txt = await r.text(); } catch {}
   }
-  if (!txt) { $('cargaMsg').textContent = 'Todavía no hay datos de obra en este teléfono. Quedan guardados y funcionan sin señal.'; $('cargaFile').hidden = false; return; }
-  try { usarObra(JSON.parse(txt)); $('carga').hidden = true; } catch (e) { $('cargaMsg').textContent = 'El archivo de datos no es válido: ' + e.message; $('cargaFile').hidden = false; }
+  const entrar = sessionStorage.getItem('entrar'); sessionStorage.removeItem('entrar');
+  if (txt) {
+    try { const o = JSON.parse(txt); await registrarObra(o.nombre, txt, false); usarObra(o); }
+    catch (e) { window.__visor.onInicio?.('El archivo de datos no es válido: ' + e.message); return; }
+  }
+  if (txt && entrar) $('inicio').hidden = true; else window.__visor.onInicio?.();
+}
+/* varias obras en el teléfono: kv 'obras' = [{nombre, sub, t}], kv 'obra|<nombre>' = datos; kv 'obra' = la activa */
+async function registrarObra(nombre, txt, guardar = true) {
+  const l = (await kvGet('obras')) || []; let o = l.find(x => x.nombre === nombre);
+  if (txt && (!o || guardar)) { const d = JSON.parse(txt); if (!o) l.push(o = { nombre }); o.sub = 'Eje ' + d.eje + ' · ' + fprog(d.staIni) + ' a ' + fprog(d.staFin); await kvSet('obra|' + nombre, txt); }
+  if (o) { o.t = Date.now(); await kvSet('obras', l); }
+}
+async function guardarObra(txt) { // nueva o reemplazo; queda activa y se entra
+  const o = JSON.parse(txt); if (!o.axis || !o.ras || !o.nombre) throw new Error('faltan eje, rasante o nombre');
+  await registrarObra(o.nombre, txt); await kvSet('obra', txt); sessionStorage.setItem('entrar', '1'); location.reload();
+}
+async function abrirObra(nombre) {
+  if (O && O.nombre === nombre) { await registrarObra(nombre, null, false); $('inicio').hidden = true; setTimeout(() => { map?.invalidateSize(); dibujarActivo(); }, 50); return; }
+  const txt = await kvGet('obra|' + nombre); if (!txt) throw new Error('no está en este teléfono');
+  await kvSet('obra', txt); await registrarObra(nombre, txt, false); sessionStorage.setItem('entrar', '1'); location.reload();
 }
 async function leerArchivo(ev) {
   const f = ev.target.files[0]; if (!f) return;
-  const txt = await f.text();
-  try { const o = JSON.parse(txt); if (!o.axis || !o.ras) throw new Error('faltan eje o rasante'); await kvSet('obra', txt); location.reload(); }
+  try { await guardarObra(await f.text()); }
   catch (e) { alertar('Archivo no válido: ' + e.message); }
+  ev.target.value = '';
 }
-function alertar(m) { $('cargaMsg').textContent = m; $('carga').hidden = false; $('cargaFile').hidden = false; }
+function alertar(m) { $('menu').hidden = true; $('inicio').hidden = false; window.__visor.onInicio?.(m); }
 
 function b64i16(s) { const b = atob(s); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Int16Array(u.buffer); }
 
@@ -89,6 +108,7 @@ function usarObra(o) {
   o.el.forEach(e => { if (e.k === 'alc' && e.lado == null) e.prot = prot.find(p => Math.abs(p.prog - e.prog) < 1); });
   O.elems = o.el.filter(e => e.k !== 'pro');
   $('mObra').textContent = o.nombre + ' · eje ' + o.eje + ' · ' + fprog(o.staIni) + ' a ' + fprog(o.staFin);
+  $('cjObra').textContent = o.nombre; $('cjSub').textContent = 'Eje ' + o.eje + ' · ' + fprog(o.staIni) + ' a ' + fprog(o.staFin);
   $('mVer').textContent = 'Versión ' + VERSION;
   armarMapa(); armarListaElems(); arrancarGps();
   render(posDesdeProg(o.staIni + 100, 0));
@@ -199,7 +219,7 @@ function render(p) {
   // marcador
   const ll = toLL(p.E, p.N);
   if (estado.sim != null) { viewMk.setLatLng(ll).addTo(map); } else if (map.hasLayer(viewMk)) map.removeLayer(viewMk);
-  if (estado.seguir || estado.sim != null) map.panTo(ll, { animate: true });
+  if (estado.seguir || estado.sim != null) centrar(ll);
   dibujarActivo();
 }
 function descElem(e) {
@@ -300,7 +320,7 @@ function arrancarGps() {
 /* ---------- perfil y sección ---------- */
 function canvas(cv) { const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1; cv.width = r.width * dpr; cv.height = r.height * dpr; const c = cv.getContext('2d'); c.scale(dpr, dpr); return [c, r.width, r.height]; }
 function dibujarActivo() {
-  const t = document.querySelector('.tabs .act')?.dataset.t;
+  const t = SEC;
   if (t === 'perfil') dibujarPerfil(); else if (t === 'seccion') dibujarSeccion(); else if (t === 'registro') window.__visor.onRegistro?.(); else if (t === 'partes') window.__visor.onPartes?.();
 }
 function ejes(c, W, H, x0, x1, z0, z1, pad, fx, fz) {
@@ -362,7 +382,14 @@ function buscar(q) {
   if ((m = q.match(/^-?\d+(?:[.,]\d+)?$/))) return irA(+q.replace(',', '.'), 0, 'progresiva');
   $('modo').hidden = false; $('modoTxt').textContent = 'sin resultados para "' + q + '"';
 }
-function irA(s, off, txt) { s = Math.max(O.staIni, Math.min(O.staFin, s)); const p = posDesdeProg(s, off); simular(p, txt); map.setView(toLL(p.E, p.N), Math.max(map.getZoom(), 17)); $('q').blur(); }
+/* centra un punto en la parte del mapa que no tapan la barra superior ni la ficha */
+function centrar(ll, z = map.getZoom()) {
+  const H = map.getSize().y, arriba = Math.max($('top').getBoundingClientRect().bottom, $('modo').hidden ? 0 : $('modo').getBoundingClientRect().bottom);
+  const abajo = $('ficha').getBoundingClientRect().top, y = abajo > arriba + 40 ? (arriba + abajo) / 2 : H / 2;
+  const c = map.unproject(map.project(ll, z).add([0, H / 2 - y]), z);
+  if (z === map.getZoom()) map.panTo(c, { animate: true }); else map.setView(c, z);
+}
+function irA(s, off, txt) { s = Math.max(O.staIni, Math.min(O.staFin, s)); const p = posDesdeProg(s, off); simular(p, txt); centrar(toLL(p.E, p.N), Math.max(map.getZoom(), 17)); $('q').blur(); }
 
 /* ---------- descarga de teselas ---------- */
 function teselas() {
@@ -392,18 +419,28 @@ async function bajarTeselas() {
 $('fileObra').addEventListener('change', leerArchivo);
 $('fileObra2').addEventListener('change', leerArchivo);
 $('buscar').addEventListener('submit', e => { e.preventDefault(); buscar($('q').value); });
-$('btnGps').addEventListener('click', () => { if (estado.sim != null) volverGps(); else { setSeguir(!estado.seguir); if (estado.seguir && estado.gps) map.setView(toLL(estado.gps.p.E, estado.gps.p.N), Math.max(map.getZoom(), 17)); } });
+$('btnGps').addEventListener('click', () => { if (estado.sim != null) volverGps(); else { setSeguir(!estado.seguir); if (estado.seguir && estado.gps) centrar(toLL(estado.gps.p.E, estado.gps.p.N), Math.max(map.getZoom(), 17)); } });
 $('volverGps').addEventListener('click', volverGps);
-$('btnMenu').addEventListener('click', () => $('menu').hidden = false);
+const SECS = { datos: 'Datos del punto', perfil: 'Perfil longitudinal', seccion: 'Sección transversal', elem: 'Elementos', registro: 'Registro y clima', partes: 'Partes diarios' };
+let SEC = 'datos';
+function irSeccion(t) {
+  if (!SECS[t]) return; SEC = t;
+  document.querySelectorAll('#nav [data-t]').forEach(x => x.classList.toggle('act', x.dataset.t === t));
+  document.querySelectorAll('.tab').forEach(x => x.hidden = x.id !== 't-' + t);
+  $('secTxt').textContent = SECS[t]; cerrarCajon();
+  $('ficha').classList.remove('min'); requestAnimationFrame(dibujarActivo);
+}
+function abrirCajon() { $('cajon').hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => $('cajon').classList.add('abierto'))); window.__visor.onCajon?.(); }
+function cerrarCajon() { $('cajon').classList.remove('abierto'); $('cajon').hidden = true; }
+$('btnMenu').addEventListener('click', abrirCajon);
+$('secBtn').addEventListener('click', abrirCajon);
+$('cajon').addEventListener('click', e => { if (e.target === $('cajon')) cerrarCajon(); });
+$('nav').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) irSeccion(b.dataset.t); });
+$('cjAjustes').addEventListener('click', () => { cerrarCajon(); $('menu').hidden = false; window.__visor.onAjustes?.(); });
+$('cjInicio').addEventListener('click', () => { cerrarCajon(); $('inicio').hidden = false; window.__visor.onInicio?.(); });
 $('cerrarMenu').addEventListener('click', () => $('menu').hidden = true);
 $('btnTiles').addEventListener('click', bajarTeselas);
 $('tirador').addEventListener('click', () => { $('ficha').classList.toggle('min'); setTimeout(() => map && map.invalidateSize(), 250); });
-document.querySelector('.tabs').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
-  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('act', x === b));
-  document.querySelectorAll('.tab').forEach(t => t.hidden = t.id !== 't-' + b.dataset.t);
-  $('ficha').classList.remove('min'); requestAnimationFrame(dibujarActivo);
-});
 $('filtros').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { filtro = b.dataset.f; armarListaElems(); } });
 for (const id of ['fElems', 'fProx']) $(id).addEventListener('click', e => { const li = e.target.closest('li[data-prog]'); if (!li) return; irA(+li.dataset.prog, +li.dataset.off, 'elemento en'); if (li.dataset.eid) { const el = O.elems.find(x => eid(x) === li.dataset.eid); if (el) window.__visor.onElem?.(el); } });
 $('pMenos').addEventListener('click', () => { estado.ventana = Math.max(50, estado.ventana / 2); dibujarPerfil(); });
@@ -412,7 +449,7 @@ $('chkPant').addEventListener('change', async e => { try { if (e.target.checked)
 document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && $('chkPant').checked) { try { wakeLock = await navigator.wakeLock.request('screen'); } catch {} } });
 addEventListener('resize', () => requestAnimationFrame(dibujarActivo));
 
-Object.defineProperties(window.__visor ||= {}, Object.getOwnPropertyDescriptors({ calcular, proyectar, posDesdeProg, evPerfil, puntoEje, descElem, offElem, eid, ESTADO, fprog, esc, f2, irA, refrescarElems, dbGet, dbPut, dbDel, dbAll, dibujarActivo,
+Object.defineProperties(window.__visor ||= {}, Object.getOwnPropertyDescriptors({ calcular, irSeccion, cerrarCajon, guardarObra, abrirObra, kvGet, VERSION, proyectar, posDesdeProg, evPerfil, puntoEje, descElem, offElem, eid, ESTADO, fprog, esc, f2, irA, refrescarElems, dbGet, dbPut, dbDel, dbAll, dibujarActivo,
   grilla: (k, s, o) => grilla(G[k], s, o), get O() { return O; }, get map() { return map; }, get toLL() { return toLL; }, get ultimo() { return ultimo; }, get gps() { return estado.gps; }, get sim() { return estado.sim; } }));
 iniciar();
 }

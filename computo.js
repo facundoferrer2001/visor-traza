@@ -81,6 +81,7 @@ async function cargarPrecios(ev) {
 
 $('btnAvance').addEventListener('click', abrir);
 $('btnAvance2').addEventListener('click', abrir);
+$('cjAvance').addEventListener('click', () => { V.cerrarCajon(); abrir(); });
 $('avCerrar').addEventListener('click', () => $('mAvance').hidden = true);
 $('filePrecios').addEventListener('change', cargarPrecios);
 }

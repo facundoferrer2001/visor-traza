@@ -115,3 +115,37 @@ li.inactivo{opacity:.55}
 .avi{padding:8px 0;border-bottom:1px solid var(--line)}.avi .avn span{font-size:14px}
 .curva{width:100%;height:auto;display:block}
 .tarea select[data-f=item]{font-size:15px}
+
+/* ---------- inicio ---------- */
+.pantalla{position:fixed;inset:0;z-index:2500;background:#eef2f4;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.ini{max-width:520px;margin:0 auto;padding:calc(var(--st) + 18px) 16px calc(var(--sb) + 24px)}
+.iniCab{display:flex;gap:12px;align-items:center;margin:4px 2px 16px}.iniCab img{width:52px;height:52px;border-radius:12px}
+.iniCab h1{margin:0;font-size:26px;letter-spacing:-.3px}
+.card{background:#fff;border-radius:16px;padding:14px 16px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.card h3{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--sub)}
+.usr{display:flex;align-items:center;gap:12px}.usrTxt{flex:1}.usrTxt b{font-size:18px}
+.avatar{flex:none;width:48px;height:48px;border-radius:24px;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px}
+button.link{color:var(--azul);font-size:15px;min-height:44px;padding:0 4px}
+.obras{display:flex;flex-direction:column;gap:8px}
+.obra{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff;min-height:64px}
+.obra.activa{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}
+.obra .oi{flex:none;width:40px;height:40px;border-radius:10px;background:#e3ecee;color:var(--acc);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px}
+.obra.nube .oi{background:#e7f0fb;color:var(--azul);font-size:20px}
+.obra .ot{flex:1;display:flex;flex-direction:column}.obra .ot b{font-size:16px;line-height:1.25}.obra .ot .nota{margin:2px 0 0}
+.obra .ir{flex:none;font-size:22px;color:var(--sub)}
+.centro{text-align:center}
+
+/* ---------- menú de la obra (cajón vertical) ---------- */
+.cajon{position:fixed;inset:0;z-index:2100;background:rgba(0,0,0,0);transition:background .2s}
+.cajon.abierto{background:rgba(0,0,0,.45)}
+.cajon .panel{position:absolute;top:0;bottom:0;left:0;width:min(84vw,330px);background:#fff;overflow-y:auto;padding:calc(var(--st) + 16px) 10px calc(var(--sb) + 16px);transform:translateX(-100%);transition:transform .2s ease-out;box-shadow:4px 0 20px rgba(0,0,0,.25)}
+.cajon.abierto .panel{transform:none}
+.pcab{padding:4px 10px 12px;border-bottom:1px solid var(--line)}.pcab b{display:block;font-size:18px;line-height:1.25}.pcab .nota{margin:2px 0}
+.nav{display:flex;flex-direction:column;padding:8px 0;border-bottom:1px solid var(--line)}.nav:last-child{border:0}
+.nav button{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:0 12px;min-height:50px;border-radius:10px;font-size:16px}
+.nav button svg{flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--sub)}
+.nav button.act{background:#e3ecee;color:var(--acc);font-weight:600}.nav button.act svg{color:var(--acc)}
+.nav button .nota{margin:0 0 0 -8px}
+.secbtn{display:flex;align-items:center;gap:6px;margin:10px 0 6px;padding:8px 12px;border-radius:10px;background:#eef1f3;font-size:15px;font-weight:600;align-self:flex-start;min-height:40px;flex:none}
+.secbtn .flecha{color:var(--sub);font-size:13px}
+#mNombre{z-index:2600}

@@ -37,14 +37,7 @@
     </div>
     <div class="cr" id="fCR"><span class="crv">—</span><span class="crl">corte/relleno</span></div>
   </div>
-  <div class="tabs">
-    <button data-t="datos" class="act">Datos</button>
-    <button data-t="perfil">Perfil</button>
-    <button data-t="seccion">Sección</button>
-    <button data-t="elem">Elementos</button>
-    <button data-t="registro">Registro</button>
-    <button data-t="partes">Partes</button>
-  </div>
+  <button id="secBtn" class="secbtn" type="button" aria-label="Cambiar de sección"><span id="secTxt">Datos del punto</span><span class="flecha">▾</span></button>
   <div class="tab" id="t-datos">
     <div class="gridd" id="fDatos"></div>
     <h3>Próximos elementos</h3>
@@ -83,17 +76,37 @@
   </div>
 </section>
 
+<div id="cajon" class="cajon" hidden>
+  <nav class="panel" aria-label="Menú de la obra">
+    <div class="pcab"><div class="nota">Obra</div><b id="cjObra"></b><div class="nota" id="cjSub"></div></div>
+    <div class="nav" id="nav">
+      <button type="button" data-t="datos" data-i="pin">Datos del punto</button>
+      <button type="button" data-t="perfil" data-i="perfil">Perfil longitudinal</button>
+      <button type="button" data-t="seccion" data-i="seccion">Sección transversal</button>
+      <button type="button" data-t="elem" data-i="lista">Elementos</button>
+      <button type="button" data-t="registro" data-i="libro">Registro y clima</button>
+      <button type="button" data-t="partes" data-i="parte">Partes diarios</button>
+    </div>
+    <div class="nav">
+      <button type="button" id="cjAvance" data-i="avance">Cómputo y avance</button>
+      <button type="button" id="cjSync" data-i="sync">Sincronizar <span class="nota" id="cjSyncTxt"></span></button>
+      <button type="button" id="cjAjustes" data-i="ajustes">Ajustes de la obra</button>
+    </div>
+    <div class="nav">
+      <button type="button" id="cjInicio" data-i="inicio">Inicio: mi usuario y obras</button>
+    </div>
+  </nav>
+</div>
+
 <div id="menu" class="modal" hidden>
   <div class="caja">
-    <h2>Visor de traza</h2>
+    <h2>Ajustes de la obra</h2>
     <p id="mObra" class="sub"></p>
     <button id="btnTiles" class="ancho">Descargar mapa satelital de la traza</button>
     <p class="nota" id="tilesEstado">Guarda las imágenes a lo largo de la traza para usarlas sin señal.</p>
     <label class="ancho file">Cargar / reemplazar datos de la obra (.json)
       <input type="file" id="fileObra">
     </label>
-    <h3>Usuario</h3>
-    <p class="fila3"><span id="usuarioTxt"></span> <button id="btnNombre" type="button">Cambiar</button></p>
     <h3>Google Drive</h3>
     <p class="nota" id="syncEstado"></p>
     <div id="syncConf">
@@ -102,11 +115,8 @@
     </div>
     <div id="syncOk" hidden>
       <button id="btnCompartirObra" class="ancho sec" type="button">Compartir datos de la obra con el equipo</button>
-      <button id="btnCambiarObra" class="ancho sec" type="button">Cambiar de obra</button>
-      <div id="listaObras"></div>
       <div class="botones"><button id="btnSync" class="ancho" type="button">Sincronizar ahora</button><a id="syncCarpeta" class="ancho sec" href="https://drive.google.com" target="_blank" rel="noopener">Abrir carpeta</a></div>
-      <button id="btnDesconectar" class="ancho sec" type="button">Desconectar</button>
-    </div>
+          </div>
     <h3>Precios del cómputo</h3>
     <p class="nota">Se cargan solo en este teléfono y no se comparten con el equipo.</p>
     <label class="ancho file sec">Cargar archivo de precios<input type="file" id="filePrecios"></label>
@@ -123,18 +133,36 @@
   </div>
 </div>
 
-<div id="carga" class="modal">
-  <div class="caja">
-    <h2>Visor de traza</h2>
-    <p id="cargaMsg">Cargando…</p>
-    <div id="cargaFile" hidden>
-      <label class="lbl">Si sos del equipo, pegá el link de conexión que te pasaron <input id="cargaUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="off" autocorrect="off"></label>
-      <button id="btnCargaUrl" class="ancho" type="button">Conectar con el equipo</button>
-      <div id="cargaObras"></div>
-      <label class="ancho file sec">O elegí el archivo de datos (obra.json)
-        <input type="file" id="fileObra2">
-      </label>
-    </div>
+<div id="inicio" class="pantalla">
+  <div class="ini">
+    <div class="iniCab"><img src="icon-192.png" alt=""><div><h1>Oficina de obra</h1><div class="sub">Visor de traza</div></div></div>
+
+    <section class="card">
+      <h3>Mi usuario</h3>
+      <div class="usr">
+        <span class="avatar" id="iniAvatar">?</span>
+        <div class="usrTxt"><b id="iniNombre">Sin nombre</b><div class="nota" id="iniEquipo"></div></div>
+        <button type="button" id="iniCambiarNombre" class="link">Cambiar</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>Obras</h3>
+      <p class="nota" id="iniMsg"></p>
+      <div class="obras" id="iniObras"></div>
+      <label class="ancho file sec">Agregar obra desde archivo (.json)<input type="file" id="fileObra2"></label>
+    </section>
+
+    <section class="card">
+      <h3>Equipo en Google Drive</h3>
+      <p class="nota" id="iniSync"></p>
+      <div id="iniConf">
+        <label class="lbl">Pegá el link de conexión del equipo (termina en /exec) <input id="cargaUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="off" autocorrect="off"></label>
+        <button id="btnCargaUrl" class="ancho" type="button">Conectar con el equipo</button>
+      </div>
+      <button id="btnDesconectar" class="ancho sec" type="button" hidden>Desconectar este teléfono</button>
+    </section>
+    <p class="nota centro" id="iniVer"></p>
   </div>
 </div>
 
@@ -240,5 +268,6 @@
 <script src="registro.js"></script>
 <script src="partes.js"></script>
 <script src="computo.js"></script>
+<script src="inicio.js"></script>
 </body>
 </html>

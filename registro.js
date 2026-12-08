@@ -205,7 +205,7 @@ async function renderRegistro() {
   renderClima();
 }
 V.onRegistro = () => { renderRegistro(); cargarClima(); };
-V.reg = { kPut, kDel, kAll, pedirNombre, sincronizar, avisar, guardarFotos, pintarFotos, urlFoto, hoy, fFecha, nuevoId, WMO, get usuario() { return USUARIO; }, get clima() { return CLIMA; }, get lluvias() { return LLU; }, cargarClima };
+V.reg = { post, elegirObra, desconectar, kPut, kDel, kAll, pedirNombre, sincronizar, avisar, guardarFotos, pintarFotos, urlFoto, hoy, fFecha, nuevoId, WMO, get usuario() { return USUARIO; }, get clima() { return CLIMA; }, get lluvias() { return LLU; }, cargarClima };
 V.onElem = abrirElem;
 
 /* ---------- respaldo ---------- */
@@ -316,27 +316,12 @@ async function pedirNombre() {
 }
 async function guardarNombre(ev) {
   ev?.preventDefault(); const n = $('nomInput').value.trim(); if (!n) return;
-  USUARIO = n; await V.dbPut('kv', 'usuario', n); $('mNombre').hidden = true; $('usuarioTxt').textContent = n;
+  USUARIO = n; await V.dbPut('kv', 'usuario', n); $('mNombre').hidden = true; V.onUsuario?.(n);
   pedirNombre._res?.(true); pedirNombre._res = null;
 }
-async function conectarEquipo() {
-  const url = $('cargaUrl').value.trim(); const msg = $('cargaMsg');
-  if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) { msg.textContent = 'El link tiene que terminar en /exec. Pedíselo a quien administra la obra.'; return; }
-  msg.textContent = 'Buscando obras…';
-  try {
-    const j = await post(url, { tipo: 'obras' });
-    if (!j.obras.length) { msg.textContent = 'Todavía no hay obras compartidas en ese Drive.'; return; }
-    msg.textContent = 'Elegí la obra:';
-    $('cargaObras').innerHTML = j.obras.map(o => `<button type="button" class="ancho" data-obra="${esc(o)}">${esc(o)}</button>`).join('');
-    $('cargaObras').dataset.url = url;
-  } catch (e) { msg.textContent = 'No se pudo conectar: ' + e.message; }
-}
-async function elegirObra(url, nombre, msgEl) {
-  msgEl.textContent = 'Descargando datos de ' + nombre + '…';
-  try {
-    const j = await post(url, { tipo: 'obra-get', obra: nombre }); JSON.parse(j.obra);
-    await V.dbPut('kv', 'obra', j.obra); await V.dbPut('kv', 'gasUrl', url); location.reload();
-  } catch (e) { msgEl.textContent = 'No se pudo descargar: ' + e.message; }
+async function elegirObra(url, nombre) { // descarga una obra compartida por el equipo y entra
+  const j = await post(url, { tipo: 'obra-get', obra: nombre }); if (!j.obra) throw new Error('la obra no tiene datos compartidos');
+  await V.dbPut('kv', 'gasUrl', url); await V.guardarObra(j.obra);
 }
 async function compartirObra() {
   const url = await V.dbGet('kv', 'gasUrl'); const txt = await V.dbGet('kv', 'obra'); if (!url || !txt) return;
@@ -345,13 +330,6 @@ async function compartirObra() {
   catch (e) { estadoSync('No se pudo compartir: ' + e.message); }
   $('btnCompartirObra').disabled = false;
 }
-async function cambiarObra() {
-  const url = await V.dbGet('kv', 'gasUrl'); if (!url) return;
-  const c = $('listaObras'); c.innerHTML = '<p class="nota">Buscando obras…</p>';
-  try { const j = await post(url, { tipo: 'obras' }); c.innerHTML = j.obras.map(o => `<button type="button" class="ancho sec" data-obra="${esc(o)}">${esc(o)}${o === V.O?.nombre ? ' (actual)' : ''}</button>`).join('') || '<p class="nota">No hay obras compartidas todavía.</p>'; c.dataset.url = url; }
-  catch (e) { c.innerHTML = '<p class="nota">No se pudo: ' + esc(e.message) + '</p>'; }
-}
-
 async function estadoSync(msg) {
   const el = $('syncEstado'); if (!el) return;
   const url = await V.dbGet('kv', 'gasUrl');
@@ -368,7 +346,7 @@ async function conectar() {
   try { const j = await post(url, { tipo: 'ping', obra: V.O?.nombre || 'Obra' }); await V.dbPut('kv', 'gasUrl', url); $('gasUrl').value = ''; avisar('Conectado a tu Google Drive'); if (j.carpeta) $('syncCarpeta').href = j.carpeta; await V.dbPut('kv', 'gasCarpeta', j.carpeta); sincronizar(true); }
   catch (e) { estadoSync('No se pudo conectar: ' + e.message); }
 }
-async function desconectar() { await V.dbDel('kv', 'gasUrl'); estadoSync(); }
+async function desconectar() { await V.dbDel('kv', 'gasUrl'); estadoSync(); V.onInicio?.(); }
 
 /* ---------- utilidades ---------- */
 let tAviso;
@@ -388,13 +366,8 @@ $('btnConectar').addEventListener('click', conectar);
 $('btnSync').addEventListener('click', () => sincronizar(true));
 $('btnDesconectar').addEventListener('click', desconectar);
 $('formNombre').addEventListener('submit', guardarNombre);
-$('btnCargaUrl').addEventListener('click', conectarEquipo);
-$('cargaObras').addEventListener('click', e => { const b = e.target.closest('[data-obra]'); if (b) elegirObra($('cargaObras').dataset.url, b.dataset.obra, $('cargaMsg')); });
 $('btnCompartirObra').addEventListener('click', compartirObra);
-$('btnCambiarObra').addEventListener('click', cambiarObra);
-$('listaObras').addEventListener('click', e => { const b = e.target.closest('[data-obra]'); if (b && b.dataset.obra !== V.O?.nombre) elegirObra($('listaObras').dataset.url, b.dataset.obra, $('syncEstado')); });
-$('btnNombre').addEventListener('click', () => { $('nomInput').value = USUARIO || ''; $('mNombre').hidden = false; });
-V.dbGet('kv', 'usuario').then(n => { USUARIO = n || null; $('usuarioTxt').textContent = n || 'sin nombre'; });
+V.dbGet('kv', 'usuario').then(n => { USUARIO = n || null; V.onUsuario?.(USUARIO); });
 $('btnNueva').addEventListener('click', () => abrirObs());
 $('meGuardar').addEventListener('click', guardarElem);
 $('meCerrar').addEventListener('click', cerrarElem);
@@ -412,5 +385,7 @@ $('btnClima').addEventListener('click', () => cargarClima(true));
 $('btnExport').addEventListener('click', exportar);
 $('fileResp').addEventListener('change', importar);
 $('visorFoto').addEventListener('click', () => $('visorFoto').hidden = true);
-$('btnMenu').addEventListener('click', () => { estadoRespaldo(); estadoSync(); });
+V.onAjustes = () => { estadoRespaldo(); estadoSync(); };
+V.onCajon = async () => { const [p, b] = await pendientes(); const u = await V.dbGet('kv', 'gasUrl'); $('cjSyncTxt').textContent = !u ? '· sin conectar' : p.length + b.length ? `· ${p.length + b.length} sin subir` : '· al día'; };
+$('cjSync').addEventListener('click', async () => { V.cerrarCajon(); if (await V.dbGet('kv', 'gasUrl')) sincronizar(true); else avisar('Conectá el equipo desde Inicio'); });
 }

@@ -1,0 +1,72 @@
+/* Pantalla de inicio: mi usuario, obras del teléfono y del equipo, conexión con Google Drive. */
+{
+const V = window.__visor;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const URL_OK = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
+const iniciales = n => (n || '?').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase();
+const hace = t => { if (!t) return ''; const d = Math.floor((Date.now() - t) / 864e5); return d <= 0 ? 'abierta hoy' : d === 1 ? 'abierta ayer' : `abierta hace ${d} días`; };
+let equipo = null; // obras compartidas en el Drive del equipo
+
+V.onUsuario = n => { $('iniNombre').textContent = n || 'Sin nombre'; $('iniAvatar').textContent = iniciales(n); $('iniCambiarNombre').textContent = n ? 'Cambiar' : 'Poner mi nombre'; };
+
+async function pintar(msg) {
+  $('iniMsg').textContent = msg || '';
+  $('iniVer').textContent = 'Versión ' + V.VERSION;
+  const url = await V.dbGet('kv', 'gasUrl');
+  $('iniConf').hidden = !!url; $('btnDesconectar').hidden = !url;
+  $('iniEquipo').textContent = url ? 'Conectado al equipo' : 'Sin conectar: los registros quedan solo en este teléfono';
+  $('iniSync').textContent = url ? 'Los registros, fotos y partes se comparten con el equipo.' : 'Con el link que te pasó quien administra la obra, ves las obras del equipo y compartís lo que cargás.';
+  const locales = ((await V.dbGet('kv', 'obras')) || []).sort((a, b) => (b.t || 0) - (a.t || 0));
+  const activa = V.O?.nombre;
+  let h = locales.map(o => `<button type="button" class="obra${o.nombre === activa ? ' activa' : ''}" data-local="${esc(o.nombre)}">
+      <span class="oi">${esc(iniciales(o.nombre.replace(/[^\wÁÉÍÓÚÑáéíóúñ ]/g, ' ')))}</span>
+      <span class="ot"><b>${esc(o.nombre)}</b><span class="nota">${esc(o.sub || '')}${o.t ? ' · ' + hace(o.t) : ''}</span></span><span class="ir">›</span></button>`).join('');
+  if (equipo) h += equipo.filter(n => !locales.some(o => o.nombre === n)).map(n => `<button type="button" class="obra nube" data-equipo="${esc(n)}">
+      <span class="oi">☁</span><span class="ot"><b>${esc(n)}</b><span class="nota">Compartida por el equipo · tocá para descargarla</span></span><span class="ir">↓</span></button>`).join('');
+  $('iniObras').innerHTML = h || '<p class="nota">Todavía no hay obras en este teléfono. Conectate con el equipo o agregá el archivo de la obra.</p>';
+  if (url && !equipo && navigator.onLine) buscarEquipo(url);
+}
+async function buscarEquipo(url) {
+  try { equipo = (await V.reg.post(url, { tipo: 'obras' })).obras || []; pintar($('iniMsg').textContent); }
+  catch { equipo = []; }
+}
+async function conectar() {
+  const url = $('cargaUrl').value.trim();
+  if (!URL_OK.test(url)) { pintar('El link tiene que terminar en /exec. Pedíselo a quien administra la obra.'); return; }
+  $('iniMsg').textContent = 'Conectando…';
+  try {
+    equipo = (await V.reg.post(url, { tipo: 'obras' })).obras || [];
+    await V.dbPut('kv', 'gasUrl', url); $('cargaUrl').value = '';
+    pintar(equipo.length ? 'Conectado. Elegí la obra.' : 'Conectado. Todavía no hay obras compartidas en ese Drive.');
+  } catch (e) { pintar('No se pudo conectar: ' + e.message); }
+}
+async function tocarObra(e) {
+  const b = e.target.closest('button.obra'); if (!b) return;
+  try {
+    if (b.dataset.local) { $('iniMsg').textContent = 'Abriendo ' + b.dataset.local + '…'; await V.abrirObra(b.dataset.local); }
+    else { $('iniMsg').textContent = 'Descargando ' + b.dataset.equipo + '…'; await V.reg.elegirObra(await V.dbGet('kv', 'gasUrl'), b.dataset.equipo); }
+  } catch (err) { pintar('No se pudo: ' + err.message); }
+}
+
+V.onInicio = msg => { equipo = msg ? equipo : null; pintar(msg); };
+$('iniObras').addEventListener('click', tocarObra);
+$('btnCargaUrl').addEventListener('click', conectar);
+/* iconos del menú de la obra (trazo simple, se ven igual en iPhone y Android) */
+const IC = {
+  pin: 'M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10zM12 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+  perfil: 'M3 17l5-6 4 3 5-7 4 4M3 21h18',
+  seccion: 'M2 15h4l3-4h6l3 4h4M2 19h20',
+  lista: 'M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01',
+  libro: 'M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2zM4 19V5M8 7h6',
+  parte: 'M9 3h6v3H9zM6 5H5v16h14V5h-1M8 11h8M8 15h5',
+  avance: 'M4 20V10M10 20V4M16 20v-7M2 20h20',
+  sync: 'M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4',
+  ajustes: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4',
+  inicio: 'M3 11l9-7 9 7M5 9.5V20h5v-6h4v6h5V9.5'
+};
+for (const b of document.querySelectorAll('#cajon [data-i]')) b.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[b.dataset.i]}"/></svg>`);
+$('iniCambiarNombre').addEventListener('click', async () => { $('nomInput').value = V.reg.usuario || ''; $('mNombre').hidden = false; $('nomInput').focus(); });
+V.dbGet('kv', 'usuario').then(V.onUsuario);
+if (!$('inicio').hidden) pintar();
+}
