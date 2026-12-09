@@ -236,3 +236,8 @@ h3.rojo{color:var(--rojo)}
 #dpPartes h3{margin:14px 0 4px}
 .prop .botones.chico button{border-radius:10px;background:var(--acc,#0b7285);color:#fff;font-weight:600}.prop .botones.chico button.sec{background:#eef1f3;color:var(--ink)}
 .prop>.est,.prop>.nota:last-child{align-self:flex-start}
+
+.pendBtn{display:flex;align-items:center;gap:10px;width:100%;padding:4px 2px;font-size:17px;color:var(--ink);background:none;text-align:left}.pendBtn b{flex:1}
+.pendBtn .badge{position:static;min-width:24px;height:24px;border-radius:12px;background:var(--rojo);color:#fff;font-size:13px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;padding:0 7px}.pendBtn .badge[hidden]{display:none}
+.pendBtn .ir{font-size:22px;color:var(--sub);width:20px;text-align:center}
+#iniPend{margin-top:8px}

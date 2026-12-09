@@ -66,8 +66,9 @@ async function pendientes(obras) {
   }
   if (pronto) L.push({ o: 'z', html: `<span class="d">🔧</span><span class="t">${pronto} aviso${pronto === 1 ? '' : 's'} de equipos para los próximos días<br><span class="nota">Service, VTV o seguro por vencer</span></span>`, ir: 'eq' });
   L.sort((a, b) => String(a.o).localeCompare(String(b.o)));
-  $('iniPend').innerHTML = L.length ? L.slice(0, 12).map((x, i) => `<li class="click" data-i="${i}">${x.html}</li>`).join('') + (L.length > 12 ? `<li><span class="t nota">y ${L.length - 12} más</span></li>` : '') : '<li><span class="t nota">Nada pendiente para hoy.</span></li>';
+  $('iniPend').innerHTML = L.length ? L.slice(0, 12).map((x, i) => `<li class="click" data-i="${i}">${x.html}</li>`).join('') + (L.length > 12 ? `<li><span class="t nota">y ${L.length - 12} más</span></li>` : '') : '<li><span class="t nota">Nada pendiente.</span></li>';
   pendientes.L = L.slice(0, 12);
+  $('iniPendN').hidden = !L.length; $('iniPendN').textContent = L.length; $('iniPendBtn').classList.toggle('vacio', !L.length);
 }
 async function tocarPend(e) {
   const li = e.target.closest('[data-i]'); if (!li) return; const x = pendientes.L?.[+li.dataset.i]; if (!x) return;
@@ -81,6 +82,7 @@ function irPendiente() { // después de abrir la obra (o al recargar con otra ob
 }
 window.addEventListener('visor-listo', () => setTimeout(irPendiente, 800));
 $('iniPend').addEventListener('click', tocarPend);
+$('iniPendBtn').addEventListener('click', () => { const ab = $('iniPend').hidden; $('iniPend').hidden = !ab; $('iniPendBtn').setAttribute('aria-expanded', ab); $('iniPendIr').textContent = ab ? '⌄' : '›'; });
 async function tocarObra(e) {
   const b = e.target.closest('button.obra'); if (!b) return;
   try {
