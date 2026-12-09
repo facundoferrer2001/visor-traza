@@ -1,6 +1,6 @@
 {
-  "name": "Visor de Traza",
-  "short_name": "Traza",
+  "name": "Bitak · Bitácora de obra",
+  "short_name": "Bitak",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
