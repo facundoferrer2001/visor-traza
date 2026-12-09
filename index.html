@@ -85,17 +85,6 @@
     <button id="btnAvance2" class="ancho sec" type="button">Cómputo y avance de la obra</button>
     <ul class="lista" id="ptLista"></ul>
   </div>
-  <div class="tab" id="t-cal" hidden>
-    <div class="calCab"><button type="button" id="calPrev" class="calNav" aria-label="Mes anterior">‹</button><b id="calMes"></b><button type="button" id="calSig" class="calNav" aria-label="Mes siguiente">›</button><button type="button" id="calHoy" class="link">Hoy</button></div>
-    <div class="calGrid" id="calGrid"></div>
-    <button id="calNueva" class="ancho" type="button">+ Nueva tarea</button>
-    <h3 id="calDiaTit">Hoy</h3>
-    <ul class="lista" id="calDia"></ul>
-    <h3 id="calVencT" class="rojo" hidden>Vencidas</h3>
-    <ul class="lista" id="calVenc"></ul>
-    <h3 id="calProxT" hidden>Próximas</h3>
-    <ul class="lista" id="calProx"></ul>
-  </div>
   <div class="tab" id="t-equipo" hidden>
     <div class="seg" id="eqAmb"><button type="button" data-a="obra">En esta obra</button><button type="button" data-a="base">Base de la empresa</button></div>
     <div class="seg chico" id="eqSeg"><button type="button" data-c="pers">Personal</button><button type="button" data-c="eq">Equipos</button></div>
@@ -122,7 +111,7 @@
       <button type="button" data-t="registro" data-i="libro">Registro y avance de obra</button>
       <button type="button" data-t="clima" data-i="clima">Clima y lluvias</button>
       <button type="button" data-t="partes" data-i="parte">Partes diarios</button>
-      <button type="button" data-t="cal" data-i="cal">Calendario <span class="badge" id="calBadge" hidden></span></button>
+      <button type="button" id="cjCal" data-i="cal">Calendario <span class="badge" id="calBadge" hidden></span></button>
       <button type="button" data-t="equipo" data-i="gente">Personal y equipos</button>
     </div>
     <div class="nav">
@@ -209,6 +198,23 @@
       <button id="btnDesconectar" class="ancho sec" type="button" hidden>Desconectar este teléfono</button>
     </section>
     <p class="nota centro" id="iniVer"></p>
+  </div>
+</div>
+
+<div id="pagCal" class="pantalla" hidden>
+  <div class="ini" id="t-cal">
+    <div class="empCab"><button type="button" id="calVolver" class="link">‹ Mapa</button><h2>Calendario</h2></div>
+    <div class="card">
+    <div class="calCab"><button type="button" id="calPrev" class="calNav" aria-label="Mes anterior">‹</button><b id="calMes"></b><button type="button" id="calSig" class="calNav" aria-label="Mes siguiente">›</button><button type="button" id="calHoy" class="link">Hoy</button></div>
+    <div class="calGrid" id="calGrid"></div>
+    <button id="calNueva" class="ancho" type="button">+ Nueva tarea</button>
+    <h3 id="calDiaTit">Hoy</h3>
+    <ul class="lista" id="calDia"></ul>
+    <h3 id="calVencT" class="rojo" hidden>Vencidas</h3>
+    <ul class="lista" id="calVenc"></ul>
+    <h3 id="calProxT" hidden>Próximas</h3>
+    <ul class="lista" id="calProx"></ul>
+    </div>
   </div>
 </div>
 

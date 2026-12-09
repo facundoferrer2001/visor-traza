@@ -71,9 +71,10 @@ async function avisoInicial() {
   if (hoy || v) setTimeout(() => R().avisar([hoy && `${hoy} tarea${hoy > 1 ? 's' : ''} para hoy`, v && `${v} vencida${v > 1 ? 's' : ''}`].filter(Boolean).join(' · ')), 1200);
 }
 
-V.onCalendario = async () => { await leer(); pintar(); };
+V.abrirCalendario = async () => { $('pagCal').hidden = false; $('pagCal').scrollTop = 0; await leer(); pintar(); };
+$('calVolver').addEventListener('click', () => $('pagCal').hidden = true);
 window.addEventListener('visor-listo', () => setTimeout(avisoInicial, 600));
-const prevPull = V.onPull; V.onPull = async () => { prevPull?.(); await leer(); if (!$('t-cal').hidden) pintar(); };
+const prevPull = V.onPull; V.onPull = async () => { prevPull?.(); await leer(); if (!$('pagCal').hidden) pintar(); };
 $('calPrev').addEventListener('click', () => { const [y, m] = mes.split('-').map(Number); mes = iso(new Date(y, m - 2, 1)).slice(0, 7); pintar(); });
 $('calSig').addEventListener('click', () => { const [y, m] = mes.split('-').map(Number); mes = iso(new Date(y, m, 1)).slice(0, 7); pintar(); });
 $('calHoy').addEventListener('click', () => { dia = R().hoy(); mes = dia.slice(0, 7); pintar(); });
@@ -84,5 +85,5 @@ $('taGuardar').addEventListener('click', guardar);
 $('taCancelar').addEventListener('click', () => $('mTarea').hidden = true);
 $('taBorrar').addEventListener('click', borrar);
 $('taAqui').addEventListener('click', () => { const s = V.ultimo?.s; if (s != null) $('taProg').value = fp(Math.round(s)); });
-$('taIr').addEventListener('click', () => { const s = parseProg($('taProg').value); if (s == null) return; $('mTarea').hidden = true; V.irA(s, 0, 'tarea en'); V.irSeccion('datos'); });
+$('taIr').addEventListener('click', () => { const s = parseProg($('taProg').value); if (s == null) return; $('mTarea').hidden = true; $('pagCal').hidden = true; V.irA(s, 0, 'tarea en'); V.irSeccion('datos'); });
 }
