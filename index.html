@@ -72,6 +72,15 @@
     <button id="btnAvance2" class="ancho sec" type="button">Cómputo y avance de la obra</button>
     <ul class="lista" id="ptLista"></ul>
   </div>
+  <div class="tab" id="t-equipo" hidden>
+    <div class="seg" id="eqAmb"><button type="button" data-a="obra">En esta obra</button><button type="button" data-a="base">Base de la empresa</button></div>
+    <div class="seg chico" id="eqSeg"><button type="button" data-c="pers">Personal</button><button type="button" data-c="eq">Equipos</button></div>
+    <div class="kpi" id="eqResumen"></div>
+    <input id="eqBuscar" class="buscar" type="search" placeholder="Buscar por nombre, función, interno, patente…" autocomplete="off">
+    <button id="eqNuevo" class="ancho sec" type="button">+ Agregar</button>
+    <button id="eqImportar" class="ancho sec" type="button" hidden>Importar lista</button>
+    <ul class="lista" id="eqLista"></ul>
+  </div>
   <div class="tab" id="t-elem" hidden>
     <div class="filtros" id="filtros"></div>
     <ul class="lista" id="fElems"></ul>
@@ -89,6 +98,7 @@
       <button type="button" data-t="registro" data-i="libro">Registro de obra</button>
       <button type="button" data-t="clima" data-i="clima">Clima y lluvias</button>
       <button type="button" data-t="partes" data-i="parte">Partes diarios</button>
+      <button type="button" data-t="equipo" data-i="gente">Personal y equipos</button>
     </div>
     <div class="nav">
       <button type="button" id="cjAvance" data-i="avance">Cómputo y avance</button>
@@ -261,6 +271,37 @@
   </div>
 </div>
 
+<div id="mPE" class="modal" hidden>
+  <div class="caja">
+    <h2 id="peTit"></h2>
+    <div class="peForm" id="peForm"></div>
+    <label class="chk" id="peActivoFila"><input type="checkbox" id="peActivo"> Activo en la empresa</label>
+    <div id="peUso"></div>
+    <div class="botones"><button id="peCancelar" class="ancho sec" type="button">Cancelar</button><button id="peGuardar" class="ancho" type="button">Guardar</button></div>
+    <button id="peQuitar" class="ancho peligro" type="button" hidden>Quitar de la obra</button>
+  </div>
+</div>
+
+<div id="mImp" class="modal" hidden>
+  <div class="caja">
+    <h2 id="impTit">Importar</h2>
+    <p class="sub">Pegá la lista, una línea por renglón, con los campos separados por punto y coma o tabulación (se puede copiar de Excel). Si el nombre ya está en la base, se actualiza.</p>
+    <textarea id="impTxt" rows="9" style="width:100%;font-size:15px"></textarea>
+    <label class="chk"><input type="checkbox" id="impAsig" checked> Asignar a <b id="impObra"></b></label>
+    <div class="botones"><button id="impCancelar" class="ancho sec" type="button">Cancelar</button><button id="impListo" class="ancho" type="button">Importar</button></div>
+  </div>
+</div>
+
+<div id="mTraer" class="modal" hidden>
+  <div class="caja">
+    <h2 id="trTit">Traer a esta obra</h2>
+    <p class="sub">Marcá los que trabajan en esta obra. Si estaban en otra, pasan a esta.</p>
+    <input id="trBuscar" class="buscar" type="search" placeholder="Buscar" autocomplete="off">
+    <div class="chklist" id="trLista"></div>
+    <div class="botones"><button id="trCancelar" class="ancho sec" type="button">Cancelar</button><button id="trListo" class="ancho" type="button">Traer</button></div>
+  </div>
+</div>
+
 <div id="mNombre" class="modal" hidden>
   <form class="caja" id="formNombre">
     <h2>¿Quién sos?</h2>
@@ -277,6 +318,7 @@
 <script src="registro.js"></script>
 <script src="partes.js"></script>
 <script src="computo.js"></script>
+<script src="equipo.js"></script>
 <script src="inicio.js"></script>
 </body>
 </html>

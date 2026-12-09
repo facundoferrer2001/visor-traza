@@ -18,11 +18,13 @@ function parseProg(t) {
   return num(t);
 }
 const fp = s => s == null ? '' : V.fprog(s).replace(/\.0$/, '');
-const activos = clase => Object.entries(CAT).filter(([, c]) => c.clase === clase && c.activo !== false).sort((a, b) => String(a[1].nombre || a[1].interno).localeCompare(String(b[1].nombre || b[1].interno)));
+const activos = clase => { // personal y equipos: los asignados a esta obra (si todavía no hay ninguno, todos los activos)
+  const L = Object.entries(CAT).filter(([, c]) => c.clase === clase && c.activo !== false), o = L.filter(([, c]) => c.obra === V.O?.nombre);
+  return (clase === 'frente' || !o.length ? L : o).sort((a, b) => String(a[1].nombre || a[1].interno).localeCompare(String(b[1].nombre || b[1].interno))); };
 const nombreCat = c => c.clase === 'eq' ? `${c.interno || ''} ${c.desc || ''}`.trim() : c.nombre;
 
 async function cargar() {
-  CAT = Object.fromEntries(await R().kAll('cat'));
+  CAT = { ...Object.fromEntries(await R().kAll('cat')), ...Object.fromEntries(await R().eAll()) };
   PARTES = Object.fromEntries(await R().kAll('parte'));
   renderLista();
 }
@@ -65,7 +67,7 @@ async function guardarCat() {
   if ('desde' in v) { v.desde = parseProg(v.desde); v.hasta = parseProg(v.hasta); }
   const id = catEdit || R().nuevoId(claseCat);
   const rec = { ...(CAT[id] || {}), ...v, clase: claseCat, activo: catEdit ? $('catActivo').checked : true, t: Date.now(), autor: R().usuario };
-  await R().kPut('cat', id, rec); CAT[id] = rec; catEdit = null; renderCat(); R().sincronizar(); R().avisar('Guardado');
+  if (claseCat === 'frente') await R().kPut('cat', id, rec); else await R().ePut(id, rec); CAT[id] = rec; catEdit = null; renderCat(); R().sincronizar(); R().avisar('Guardado');
 }
 
 /* ---------- parte ---------- */
@@ -189,7 +191,7 @@ function aquiProg(btn) {
 }
 
 /* ---------- eventos ---------- */
-V.onPartes = cargar;
+V.onPartes = cargar; V.partes = { cargar };
 const prevPull = V.onPull; V.onPull = () => { prevPull?.(); cargar(); };
 window.addEventListener('visor-listo', () => setTimeout(cargar, 300));
 $('ptNuevo').addEventListener('click', () => nuevoParte());

@@ -17,6 +17,14 @@ const urls = new Map();
 V.estado = id => EST[id]?.st;
 // Cada registro se guarda con el prefijo de su obra, para poder manejar varias obras en el mismo teléfono.
 const OB = () => (V.O?.id || V.O?.nombre || 'obra') + '|';
+/* personal y equipos de la empresa: una sola lista para todas las obras (store 'cat', prefijo 'empresa|') */
+const EMP = 'empresa|', OBRA_EMP = 'Empresa · personal y equipos';
+const eAll = async () => (await V.dbAll('cat')).filter(([k]) => String(k).startsWith(EMP)).map(([k, v]) => [String(k).slice(EMP.length), v]);
+const ePut = (id, v) => V.dbPut('cat', EMP + id, v);
+async function migrarEmpresa() { // pasa a la lista de la empresa el personal y los equipos cargados antes en la obra
+  const emp = Object.fromEntries(await eAll());
+  for (const [k, v] of await kAll('cat')) if ((v.clase === 'pers' || v.clase === 'eq') && !emp[k]) { const { sincT, ...r } = v; await ePut(k, { obra: V.O?.nombre, ...r }); }
+}
 const kPut = (st, k, v) => V.dbPut(st, OB() + k, v);
 const kDel = (st, k) => V.dbDel(st, OB() + k);
 const kAll = async st => (await V.dbAll(st)).filter(([k]) => String(k).startsWith(OB())).map(([k, v]) => [String(k).slice(OB().length), v]);
@@ -214,7 +222,7 @@ async function renderRegistro() {
   renderClima();
 }
 V.onRegistro = () => { renderRegistro(); cargarClima(); };
-V.reg = { post, elegirObra, desconectar, kPut, kDel, kAll, pedirNombre, sincronizar, avisar, guardarFotos, pintarFotos, urlFoto, hoy, fFecha, nuevoId, WMO, get usuario() { return USUARIO; }, get clima() { return CLIMA; }, get lluvias() { return LLU; }, cargarClima };
+V.reg = { eAll, ePut, post, elegirObra, desconectar, kPut, kDel, kAll, pedirNombre, sincronizar, avisar, guardarFotos, pintarFotos, urlFoto, hoy, fFecha, nuevoId, WMO, get usuario() { return USUARIO; }, get clima() { return CLIMA; }, get lluvias() { return LLU; }, cargarClima };
 V.onElem = abrirElem;
 
 /* ---------- respaldo ---------- */
@@ -263,6 +271,7 @@ async function pendientes() {
   for (const [k, v] of await kAll('estado')) if (!v.sincT || marcaT(v) > v.sincT) out.push(['estado', k, v]);
   for (const [k, v] of await kAll('obs')) if (!v.sincT || marcaT(v) > v.sincT) out.push(['obs', k, v]);
   for (const st of ['lluvia', 'cat', 'parte']) for (const [k, v] of await kAll(st)) if (!v.sincT || marcaT(v) > v.sincT) out.push([st, k, v]);
+  for (const [k, v] of await eAll()) if (!v.sincT || marcaT(v) > v.sincT) out.push(['emp', k, v]);
   const bor = (await V.dbGet('kv', OB() + 'borrados')) || [];
   return [out, bor];
 }
@@ -276,6 +285,7 @@ async function sincronizar(manual) {
     const [pend, bor] = await pendientes();
     const FS = (await V.dbGet('kv', 'fotosSubidas')) || {};
     for (const [tipo, id, rec] of pend) {
+      if (tipo === 'emp') { const { sincT, ...limpio } = rec; await post(url, { tipo: 'cat', obra: OBRA_EMP, id, data: { autor: rec.autor, rec: limpio } }); rec.sincT = Date.now(); await ePut(id, rec); continue; }
       const fotosUrl = [];
       for (const f of rec.fotos || []) {
         if (!FS[f]) { const b = await V.dbGet('fotos', f); if (!b) continue; const b64 = (await b2d(b)).split(',')[1]; const j = await post(url, { tipo: 'foto', obra, id: f, nombre: f + '.jpg', b64 }); FS[f] = j.url; await V.dbPut('kv', 'fotosSubidas', FS); }
@@ -292,6 +302,7 @@ async function sincronizar(manual) {
     for (const id of bor) await post(url, { tipo: 'obs-borrar', obra, id });
     if (bor.length) await V.dbPut('kv', OB() + 'borrados', []);
     await bajar(url, obra);
+    try { await bajarEmpresa(url); } catch (e) { console.warn('empresa', e); }
     await V.dbPut('kv', OB() + 'ultimaSinc', Date.now());
     if (manual) avisar(pend.length ? `Sincronizados ${pend.length} registros` : 'Todo al día');
   } catch (e) { const m = 'No se pudo sincronizar: ' + (e.message === 'Load failed' || e.message === 'Failed to fetch' ? 'sin conexión con Google' : e.message); estadoSync(m); if (manual) avisar(m); sincronizando = false; indicador(); return; }
@@ -300,6 +311,11 @@ async function sincronizar(manual) {
 async function indicador() {
   const url = await V.dbGet('kv', 'gasUrl'); const [p, b] = url ? await pendientes() : [[], []];
   $('btnMenu').classList.toggle('pend', p.length + b.length > 0);
+}
+async function bajarEmpresa(url) {
+  const j = await post(url, { tipo: 'pull', obra: OBRA_EMP }); const loc = Object.fromEntries(await eAll()); let n = 0;
+  for (const [id, r] of j.cat || []) { const l = loc[id]; if (!l || marcaT(r) > marcaT(l)) { r.sincT = marcaT(r); await ePut(id, r); n++; } }
+  if (n) V.onPull?.();
 }
 async function bajar(url, obra) {
   const j = await post(url, { tipo: 'pull', obra });
@@ -368,7 +384,7 @@ async function cargarTodo() {
 }
 
 /* ---------- eventos ---------- */
-window.addEventListener('visor-listo', async () => { await cargarTodo(); cargarClima(); sincronizar(); const c = await V.dbGet('kv', 'gasCarpeta'); if (c) $('syncCarpeta').href = c; });
+window.addEventListener('visor-listo', async () => { await migrarEmpresa(); await cargarTodo(); cargarClima(); sincronizar(); const c = await V.dbGet('kv', 'gasCarpeta'); if (c) $('syncCarpeta').href = c; });
 window.addEventListener('online', () => sincronizar());
 setInterval(() => { if (document.visibilityState === 'visible') sincronizar(); }, 120e3);
 $('btnConectar').addEventListener('click', conectar);
