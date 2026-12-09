@@ -194,3 +194,6 @@ a.tel{flex:none;width:44px;height:44px;border-radius:22px;background:#e7f5ec;dis
 .chip.gris{background:#eceff1;color:#52606b}
 label.archivo{display:flex;align-items:center;justify-content:center;text-align:center;margin-top:8px;cursor:pointer}
 b.rojo{color:var(--rojo)}
+#mPE,#mImp,#mTraer,#mNombre{z-index:2600}
+.empCab{display:flex;align-items:center;gap:10px;margin-bottom:12px}.empCab h2{margin:0;font-size:22px}.empCab .link{font-size:17px;padding:10px 4px;min-height:44px}
+#empCuerpo #t-equipo .seg:first-child{margin-top:0}

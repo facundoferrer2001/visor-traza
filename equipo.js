@@ -149,7 +149,7 @@ async function guardar() {
 function abrirImp() {
   $('impTit').textContent = clase === 'eq' ? 'Importar equipos' : 'Importar personal';
   $('impTxt').placeholder = clase === 'eq' ? 'Una línea por equipo:\nInterno; Descripción; Marca y modelo; Patente\nMN-12; Motoniveladora; CAT 140K; AB123CD' : 'Una línea por persona:\nApellido y nombre; Función\nRodriguez Rodrigo; Chofer batea';
-  $('impObra').textContent = V.O?.nombre || 'esta obra'; $('impAsig').checked = true; $('mImp').hidden = false;
+  $('impObra').textContent = V.O?.nombre || 'esta obra'; $('impAsig').checked = !enEmp && !!V.O; $('impAsig').parentElement.hidden = enEmp || !V.O; $('mImp').hidden = false;
 }
 async function importarArchivo(f) {
   let L; try { L = JSON.parse(await f.text()); } catch { R().avisar('El archivo no es una lista válida'); return; }
@@ -210,6 +210,21 @@ async function quitar() {
 }
 
 V.onEquipo = cargar;
+
+/* ---------- página de la empresa desde Inicio (sin entrar a una obra) ---------- */
+let enEmp = false;
+const casa = document.createComment('t-equipo');
+async function abrirEmpresa(c) {
+  const t = $('t-equipo'); if (!enEmp) { t.replaceWith(casa); $('empCuerpo').append(t); }
+  enEmp = true; t.hidden = false; clase = c; ambito = 'base'; $('eqAmb').hidden = true; $('eqBuscar').value = '';
+  $('empTit').textContent = 'Personal y equipos'; $('pagEmp').hidden = false; $('pagEmp').scrollTop = 0; await cargar();
+}
+function cerrarEmpresa() {
+  const t = $('t-equipo'); casa.replaceWith(t); t.hidden = true; enEmp = false; $('eqAmb').hidden = false; ambito = 'obra';
+  $('pagEmp').hidden = true; V.onInicio?.();
+}
+$('empVolver').addEventListener('click', cerrarEmpresa);
+V.equipo = { abrirEmpresa, async contar() { const L = (await R().eAll()).map(([, c]) => c).filter(c => c.activo !== false); return { pers: L.filter(c => c.clase === 'pers').length, eq: L.filter(c => c.clase === 'eq').length }; } };
 const prevPull = V.onPull; V.onPull = () => { prevPull?.(); if (!$('t-equipo').hidden) cargar(); };
 $('eqSeg').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) { clase = b.dataset.c; pintar(); } });
 $('eqBuscar').addEventListener('input', pintar);

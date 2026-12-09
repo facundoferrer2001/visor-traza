@@ -167,6 +167,14 @@
     </section>
 
     <section class="card">
+      <h3>Personal y equipos de la empresa</h3>
+      <div class="obras">
+        <button type="button" class="obra" data-emp="pers"><span class="oi" id="iniPersIc"></span><span class="ot"><b>Personal</b><span class="nota" id="iniPersN"></span></span><span class="ir">›</span></button>
+        <button type="button" class="obra" data-emp="eq"><span class="oi" id="iniEqIc"></span><span class="ot"><b>Equipos</b><span class="nota" id="iniEqN"></span></span><span class="ir">›</span></button>
+      </div>
+    </section>
+
+    <section class="card">
       <h3>Equipo en Google Drive</h3>
       <p class="nota" id="iniSync"></p>
       <div id="iniConf">
@@ -176,6 +184,13 @@
       <button id="btnDesconectar" class="ancho sec" type="button" hidden>Desconectar este teléfono</button>
     </section>
     <p class="nota centro" id="iniVer"></p>
+  </div>
+</div>
+
+<div id="pagEmp" class="pantalla" hidden>
+  <div class="ini">
+    <div class="empCab"><button type="button" id="empVolver" class="link">‹ Inicio</button><h2 id="empTit">Personal y equipos</h2></div>
+    <div class="card" id="empCuerpo"></div>
   </div>
 </div>
 

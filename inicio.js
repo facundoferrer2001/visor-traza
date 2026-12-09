@@ -26,6 +26,7 @@ async function pintar(msg) {
       <span class="oi">☁</span><span class="ot"><b>${esc(n)}</b><span class="nota">Compartida por el equipo · tocá para descargarla</span></span><span class="ir">↓</span></button>`).join('');
   $('iniObras').innerHTML = h || '<p class="nota">Todavía no hay obras en este teléfono. Conectate con el equipo o agregá el archivo de la obra.</p>';
   if (url && !equipo && navigator.onLine) buscarEquipo(url);
+  const n = await V.equipo?.contar?.(); if (n) { $('iniPersN').textContent = n.pers ? `${n.pers} personas` : 'Cargá o importá la lista del personal'; $('iniEqN').textContent = n.eq ? `${n.eq} equipos` : 'Cargá o importá la lista de equipos'; }
 }
 async function buscarEquipo(url) {
   try { equipo = (await V.reg.post(url, { tipo: 'obras' })).obras || []; pintar($('iniMsg').textContent); }
@@ -51,6 +52,7 @@ async function tocarObra(e) {
 
 V.onInicio = msg => { equipo = msg ? equipo : null; pintar(msg); };
 $('iniObras').addEventListener('click', tocarObra);
+document.querySelectorAll('[data-emp]').forEach(b => b.addEventListener('click', () => V.equipo?.abrirEmpresa(b.dataset.emp)));
 $('btnCargaUrl').addEventListener('click', conectar);
 /* iconos del menú de la obra (trazo simple, se ven igual en iPhone y Android) */
 const IC = {
@@ -71,4 +73,6 @@ for (const b of document.querySelectorAll('#cajon [data-i]')) b.insertAdjacentHT
 $('iniCambiarNombre').addEventListener('click', async () => { $('nomInput').value = V.reg.usuario || ''; $('mNombre').hidden = false; $('nomInput').focus(); });
 V.dbGet('kv', 'usuario').then(V.onUsuario);
 if (!$('inicio').hidden) pintar();
+$('iniPersIc').innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${IC.gente}"/></svg>`;
+$('iniEqIc').innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17h2m4 0h6M3 17V9h7l2 4h6a2 2 0 0 1 2 2v2h-2M10 9V5h4l2 4"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg>`;
 }
