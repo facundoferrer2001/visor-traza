@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.11.2';
+const VERSION = '0.11.3';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -524,6 +524,7 @@ function irSeccion(t) {
   document.querySelectorAll('#nav [data-t]').forEach(x => x.classList.toggle('act', x.dataset.t === t));
   document.querySelectorAll('.tab').forEach(x => x.hidden = x.id !== 't-' + t);
   $('secTxt').textContent = SECS[t]; cerrarCajon();
+  document.querySelector('#ficha .cab').hidden = !['datos', 'perfil', 'seccion'].includes(t); // la cabecera del punto solo donde importa
   if (['equipo', 'partes', 'registro'].includes(t)) fijarHoja('full'); else if (HOJA.pos === 'min') fijarHoja('mid'); requestAnimationFrame(dibujarActivo);
 }
 function abrirCajon() { $('cajon').hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => $('cajon').classList.add('abierto'))); window.__visor.onCajon?.(); }

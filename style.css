@@ -218,3 +218,4 @@ li.hecha .t b{text-decoration:line-through;color:var(--sub)}
 .tchk{flex:none;width:30px;height:30px;border-radius:15px;border:2px solid #adb5bd;background:#fff;color:#fff;font-weight:700;align-self:center}.tchk.on{background:#2b8a3e;border-color:#2b8a3e}
 h3.rojo{color:var(--rojo)}
 .badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:var(--rojo);color:#fff;font-size:12px;line-height:20px;text-align:center;margin-left:6px}.badge[hidden]{display:none}
+.cab[hidden]{display:none}
