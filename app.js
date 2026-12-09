@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.11.6';
+const VERSION = '0.11.7';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);

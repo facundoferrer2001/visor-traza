@@ -21,20 +21,54 @@ function cantidadAuto(n, desde, hasta) {
   return null;
 }
 
+/* ítems que salen SOLO de lo marcado en el mapa (sin avance al 11/11): excavación, alcantarillas, H°A° de alas y cabezales, gaviones, colchonetas */
+const MAPA = new Set([2, 3, 4, 5, 6, 16, 17]);
+const FR = { pend: 0, ejec: .5, term: 1 }, FRX = { pend: 0, ejec: 1, term: 1 }; // en ejecución = mitad; la excavación ya está hecha al empezar
+const HA = { 'T|1.5|1|1': 4.34, 'T|1.5|1|2': 5.32, 'T|1.5|0.8|1': 3.25, 'T|1.5|0.8|2': 3.99, 'L|0.8|-|1': 1.92, 'L|0.8|-|3': 3.1, 'L|1.5|1|2': 5.32 }; // m3 de H°A° por tipo (cómputo)
+function qAlc(e) { // cantidades de proyecto de una alcantarilla: ítem, metros, excavación, H°A°
+  if (e.k !== 'alc' || e.estado === 'Existente') return null;
+  const t = C()?.alc?.[e.n]; if (t) return t;
+  const H = e.H || 1, it = /caño/i.test(e.sec || '') ? 6 : H < 1 ? 4 : 3;
+  return { it, m: (e.lon || 0) * (e.cant || 1), exc: Math.round((e.lon || 0) * (e.L || 0) * H * (e.cant || 1) * 100) / 100, ha: HA[[e.tipo?.[0], e.L, e.H ?? '-', e.cant].join('|')] || 0 };
+}
+function pasos(r) { // historial de estados → [[fecha, st]] en orden
+  if (!r) return [];
+  const h = (r.hist || []).slice().sort((a, b) => (a.t || 0) - (b.t || 0)).map(x => [x.fecha, x.st]);
+  if (!h.length || h[h.length - 1][1] !== r.st) h.push([r.fecha, r.st]);
+  return h;
+}
+function deltas(r, fr, q, n, desc, prog, out) { // cada cambio de estado suma (o resta) su parte en la fecha marcada
+  let prev = 0; for (const [f, st] of pasos(r)) { const v = fr[st] ?? 0; if (v !== prev) { out.push({ fecha: f || '', n, q: q * (v - prev), desc, prog }); prev = v; } }
+}
+function delMapa(est = V.reg.EST) {
+  const out = [], visto = new Set();
+  for (const e of V.O.elems) {
+    const q = qAlc(e);
+    if (q) {
+      const id = 'alc-' + e.n, nom = 'Alcantarilla N° ' + e.n;
+      if (q.exc) deltas(est[id], FRX, q.exc, 2, nom + ' · excavación', e.prog, out);
+      if (q.m) deltas(est[id], FR, q.m, q.it, nom, e.prog, out);
+      if (q.ha) deltas(est['alas-' + id], FR, q.ha, 5, nom + ' · alas y cabezales', e.prog, out);
+    }
+    for (const [id, o, nom] of [[e.k === 'sal' ? 'sal-' + e.prog : null, e, 'Salto'], [e.prot ? 'pro-' + e.prot.prog : null, e.prot, 'Protección alcantarilla']]) {
+      if (!id || !o || visto.has(id)) continue; visto.add(id); // una protección compartida por dos alcantarillas en la misma progresiva cuenta una vez
+      if (o.gav?.vol) deltas(est[id], FR, o.gav.vol, 16, nom + ' · gaviones', e.prog, out);
+      if (o.col?.sup) deltas(est[id], FR, o.col.sup, 17, nom + ' · colchonetas', e.prog, out);
+    }
+  }
+  return out;
+}
+V.computo.mapa = delMapa; V.computo.esMapa = n => MAPA.has(+n);
+
 /* avance ejecutado por ítem */
 async function calcular() {
   const R = V.reg; const partes = (await R.kAll('parte')).map(x => x[1]); const est = Object.fromEntries(await R.kAll('estado'));
   const ej = {}, eventos = [], B = C().base, desdeB = f => !B || String(f || '') > B.fecha;
-  if (B) for (const [n, q] of Object.entries(B.cant)) if (q) { ej[n] = q; eventos.push([B.fecha, +n, q]); }
-  for (const p of partes) for (const t of p.tareas || []) if (t.item && t.cant != null && desdeB(p.fecha)) { ej[t.item] = (ej[t.item] || 0) + t.cant; eventos.push([p.fecha, t.item, t.cant]); }
+  if (B) for (const [n, q] of Object.entries(B.cant)) if (q && !MAPA.has(+n)) { ej[n] = q; eventos.push([B.fecha, +n, q]); }
+  for (const p of partes) for (const t of p.tareas || []) if (t.item && !MAPA.has(+t.item) && t.cant != null && desdeB(p.fecha)) { ej[t.item] = (ej[t.item] || 0) + t.cant; eventos.push([p.fecha, t.item, t.cant]); }
   for (const [f, n, q] of (await V.tramos?.cantidadesDesde(B?.fecha)) || []) { ej[n] = (ej[n] || 0) + q; eventos.push([f, n, q]); }
-  for (const it of C().items.filter(i => i.modo === 'elementos')) {
-    for (const e of V.O.elems) {
-      if (e.k === 'sal' && est['sal-' + e.prog]?.st === 'term' && desdeB(est['sal-' + e.prog].fecha)) { const v = e[it.campo]?.[it.campo === 'gav' ? 'vol' : 'sup'] || 0; ej[it.n] = (ej[it.n] || 0) + v; eventos.push([est['sal-' + e.prog].fecha, it.n, v]); }
-      if (e.prot && est['pro-' + e.prot.prog]?.st === 'term' && desdeB(est['pro-' + e.prot.prog].fecha)) { const v = e.prot[it.campo]?.[it.campo === 'gav' ? 'vol' : 'sup'] || 0; ej[it.n] = (ej[it.n] || 0) + v; eventos.push([est['pro-' + e.prot.prog].fecha, it.n, v]); }
-    }
-  }
-  const nuevo = {}; for (const [f, n, q] of eventos) if (!B || f !== B.fecha || !B.cant[n]) nuevo[n] = (nuevo[n] || 0) + q;
+  for (const d of delMapa(est)) { ej[d.n] = (ej[d.n] || 0) + d.q; eventos.push([d.fecha, d.n, d.q]); }
+  const nuevo = {}; for (const [f, n, q] of eventos) if (!B || f !== B.fecha || !B.cant[n] || MAPA.has(+n)) nuevo[n] = (nuevo[n] || 0) + q;
   return { ej, nuevo, eventos: eventos.sort((a, b) => String(a[0]).localeCompare(String(b[0]))) };
 }
 async function abrir() {
@@ -48,11 +82,11 @@ async function abrir() {
     cab = `<div class="kpi"><div><span class="nota">Avance de la obra</span><b>${fmt(tot / totP * 100, 1)} %</b></div><div><span class="nota">Ejecutado</span><b>${pesos(tot)}</b></div><div><span class="nota">Proyección total</span><b>${pesos(totP)}</b></div></div>`;
     cab += curva(eventos, P, totP, PRECIOS.plan);
   } else cab = '<p class="nota">Los montos y el avance total en pesos se ven solo en el teléfono que tenga cargados los precios.</p>';
-  if (C().base) cab += `<p class="nota">Incluye lo ejecutado hasta el ${esc(V.reg.fFecha(C().base.fecha))} (${esc(C().base.fuente)}). Lo cargado en partes y elementos se suma desde el día siguiente.</p>`;
+  if (C().base) cab += `<p class="nota">Incluye lo ejecutado hasta el ${esc(V.reg.fFecha(C().base.fecha))} (${esc(C().base.fuente)}). Los tramos cargados se suman desde el día siguiente. Alcantarillas, excavación, alas y cabezales, gaviones y colchonetas salen solo de lo marcado en el mapa (en ejecución = mitad, terminada = completa).</p>`;
   $('avCab').innerHTML = cab;
   $('avItems').innerHTML = filas.map(f => `<div class="avi"><div class="avn"><span><b>${f.it.n}.</b> ${esc(corto(f.it.desc))}</span><b>${fmt(f.pct * 100, 1)} %</b></div>
     <div class="avb"><i class="t" style="width:${Math.min(100, f.pct * 100)}%"></i></div>
-    <div class="nota">${fmt(f.e, f.it.un === 'Ha' ? 2 : 1)} de ${fmt(f.it.proy || f.it.contr, 1)} ${esc(f.it.un)} (contractual ${fmt(f.it.contr, 1)})${C().base && f.nv ? ` · al ${esc(V.reg.fFecha(C().base.fecha))}: ${fmt(f.e - f.nv, 1)} + cargado después: ${fmt(f.nv, 1)}` : ''}${f.pct > 1.005 ? ' · <b class="rojo">⚠ supera lo proyectado: revisá los tramos cargados después del ' + esc(V.reg.fFecha(C().base?.fecha || '')) + '</b>' : ''}${f.monto != null ? ' · ' + pesos(f.monto) : ''}${f.it.modo === 'elementos' ? ' · según saltos y protecciones terminados' : f.it.modo === 'manual' ? '' : ' · se mide con los tramos terminados'}</div></div>`).join('');
+    <div class="nota">${fmt(f.e, f.it.un === 'Ha' ? 2 : 1)} de ${fmt(f.it.proy || f.it.contr, 1)} ${esc(f.it.un)} (contractual ${fmt(f.it.contr, 1)})${C().base && f.nv && !MAPA.has(f.it.n) ? ` · al ${esc(V.reg.fFecha(C().base.fecha))}: ${fmt(f.e - f.nv, 1)} + cargado después: ${fmt(f.nv, 1)}` : ''}${f.pct > 1.005 ? ' · <b class="rojo">⚠ supera lo proyectado: ' + (MAPA.has(f.it.n) ? 'revisá lo marcado en el mapa' : 'revisá los tramos cargados después del ' + esc(V.reg.fFecha(C().base?.fecha || ''))) + '</b>' : ''}${f.monto != null ? ' · ' + pesos(f.monto) : ''}${MAPA.has(f.it.n) ? ' · según lo marcado en el mapa' : f.it.modo === 'manual' ? '' : ' · se mide con los tramos terminados'}</div></div>`).join('');
   $('mAvance').hidden = false;
 }
 function curva(eventos, P, totP, plan) {

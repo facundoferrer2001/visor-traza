@@ -200,10 +200,7 @@ async function certificado() {
   const d = $('ceDesde').value, h = $('ceHasta').value; if (!d || !h) return;
   const P = (await V.dbGet('kv', 'precios|' + V.O.nombre))?.precios;
   const L = T.filter(t => t.fecha >= d && t.fecha <= h);
-  const est = R().EST, elems = [];
-  for (const e of V.O.elems) for (const [id, obj, campo] of [[e.k === 'sal' ? 'sal-' + e.prog : null, e], [e.prot ? 'pro-' + e.prot.prog : null, e.prot]]) {
-    if (!id || !obj) continue; const r = est[id]; if (r?.st === 'term' && r.fecha >= d && r.fecha <= h) elems.push({ id, e, obj, fecha: r.fecha });
-  }
+  const mapa = (V.computo.mapa?.() || []).filter(x => x.q && x.fecha >= d && x.fecha <= h);
   const filasC = [];
   for (const c of CAPAS) {
     const tr = L.filter(t => t.capa === c.k); if (!tr.length) continue;
@@ -211,9 +208,9 @@ async function certificado() {
     const N = netas(); for (const t of tr.sort((p, q) => p.desde - q.desde)) { const q = N[t.id]?.q || 0; if (!q) continue; tot += q; filasC.push([it.n, c.n, fp(t.desde), fp(t.hasta), Math.round(N[t.id].m), q, it.un, t.fecha]); }
     filasC.push([it.n, `Subtotal ítem ${it.n}`, '', '', '', tot, it.un, '', true]);
   }
-  for (const n of [16, 17]) {
+  for (const n of [...new Set(mapa.map(x => x.n))].sort((p, q) => p - q)) { // alcantarillas, excavación, alas, gaviones y colchonetas: lo marcado en el mapa
     const it = V.computo.item(n); if (!it) continue; let tot = 0;
-    for (const x of elems) { const v = x.obj[n === 16 ? 'gav' : 'col']?.[n === 16 ? 'vol' : 'sup'] || 0; if (!v) continue; tot += v; filasC.push([n, `${x.id.startsWith('sal') ? 'Salto' : 'Protección alc.'} ${fp(x.e.prog)}`, fp(x.e.prog), '', '', v, it.un, x.fecha]); }
+    for (const x of mapa.filter(x => x.n === n).sort((p, q) => p.prog - q.prog)) { tot += x.q; filasC.push([n, x.desc + (x.q < 0 ? ' (corrección)' : ''), fp(x.prog), '', '', x.q, it.un, x.fecha]); }
     if (tot) filasC.push([n, `Subtotal ítem ${n}`, '', '', '', tot, it.un, '', true]);
   }
   let monto = 0;
