@@ -73,6 +73,14 @@
     <button id="btnAvance2" class="ancho sec" type="button">Cómputo y avance de la obra</button>
     <ul class="lista" id="ptLista"></ul>
   </div>
+  <div class="tab" id="t-capas" hidden>
+    <div class="capCab"><span class="nota" id="capRango"></span><span><button type="button" id="capAqui" class="link">Ir a mi posición</button> · <button type="button" id="capZoom" class="link">Toda la obra</button></span></div>
+    <svg id="capSvg" class="capSvg" width="100%" height="200" role="img" aria-label="Avance por capas a lo largo de la traza"></svg>
+    <p class="nota">Deslizá con un dedo, acercá con dos. Tocá un tramo para verlo o un punto para ir a esa progresiva.</p>
+    <div class="kpi" id="capRes"></div>
+    <div class="botones"><button id="capNuevo" class="ancho" type="button">Registrar tramo terminado</button><button id="capCert" class="ancho sec" type="button">Certificado</button></div>
+    <ul class="lista" id="capLista"></ul>
+  </div>
   <div class="tab" id="t-equipo" hidden>
     <div class="seg" id="eqAmb"><button type="button" data-a="obra">En esta obra</button><button type="button" data-a="base">Base de la empresa</button></div>
     <div class="seg chico" id="eqSeg"><button type="button" data-c="pers">Personal</button><button type="button" data-c="eq">Equipos</button></div>
@@ -98,6 +106,7 @@
       <button type="button" data-t="elem" data-i="lista">Elementos</button>
       <button type="button" data-t="registro" data-i="libro">Registro de obra</button>
       <button type="button" data-t="clima" data-i="clima">Clima y lluvias</button>
+      <button type="button" data-t="capas" data-i="capas">Avance por capas</button>
       <button type="button" data-t="partes" data-i="parte">Partes diarios</button>
       <button type="button" data-t="equipo" data-i="gente">Personal y equipos</button>
     </div>
@@ -309,6 +318,32 @@
   </div>
 </div>
 
+<div id="mTramo" class="modal" hidden>
+  <div class="caja">
+    <h2 id="trTitulo">Tramo terminado</h2>
+    <label class="lbl">Capa <select id="trCapa"></select></label>
+    <div class="g2b"><label class="lbl">Desde <span class="conAqui"><input id="trDesde" inputmode="decimal" placeholder="18+650"><button type="button" id="trAquiD" class="aqui">aquí</button></span></label>
+    <label class="lbl">Hasta <span class="conAqui"><input id="trHasta" inputmode="decimal" placeholder="19+000"><button type="button" id="trAquiH" class="aqui">aquí</button></span></label></div>
+    <p class="nota" id="trCalc"></p>
+    <label class="lbl">Fecha en que se terminó <input id="trFechaT" type="date"></label>
+    <label class="lbl">Nota <textarea id="trNota" rows="2" placeholder="Ensayos, densidad, observaciones…"></textarea></label>
+    <div class="fotos" id="trFotos"></div>
+    <label class="ancho sec file">Agregar fotos<input type="file" id="trFotoIn" accept="image/*" multiple></label>
+    <div class="botones"><button id="trCancelarT" class="ancho sec" type="button">Cancelar</button><button id="trGuardarT" class="ancho" type="button">Guardar</button></div>
+    <button id="trBorrar" class="ancho peligro" type="button" hidden>Anular este tramo</button>
+  </div>
+</div>
+
+<div id="mCert" class="modal" hidden>
+  <div class="caja grande">
+    <h2>Certificado por período</h2>
+    <p class="sub">Tramos terminados (cantidades del cómputo para cada tramo), saltos y protecciones terminados en el período.</p>
+    <div class="g2b"><label class="lbl">Desde <input id="ceDesde" type="date"></label><label class="lbl">Hasta <input id="ceHasta" type="date"></label></div>
+    <div id="ceTabla"></div>
+    <div class="botones"><button id="ceCerrar" class="ancho sec" type="button">Cerrar</button><button id="ceExportar" class="ancho" type="button" hidden>Exportar a Excel</button></div>
+  </div>
+</div>
+
 <div id="mPegar" class="modal" hidden>
   <div class="caja">
     <h2>Pegar parte escrito</h2>
@@ -344,6 +379,7 @@
 <script src="registro.js"></script>
 <script src="partes.js"></script>
 <script src="computo.js"></script>
+<script src="tramos.js"></script>
 <script src="equipo.js"></script>
 <script src="inicio.js"></script>
 </body>

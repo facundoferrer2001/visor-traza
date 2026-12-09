@@ -27,6 +27,7 @@ async function calcular() {
   const ej = {}, eventos = [], B = C().base, desdeB = f => !B || String(f || '') > B.fecha;
   if (B) for (const [n, q] of Object.entries(B.cant)) if (q) { ej[n] = q; eventos.push([B.fecha, +n, q]); }
   for (const p of partes) for (const t of p.tareas || []) if (t.item && t.cant != null && desdeB(p.fecha)) { ej[t.item] = (ej[t.item] || 0) + t.cant; eventos.push([p.fecha, t.item, t.cant]); }
+  for (const [f, n, q] of (await V.tramos?.cantidadesDesde(B?.fecha)) || []) { ej[n] = (ej[n] || 0) + q; eventos.push([f, n, q]); }
   for (const it of C().items.filter(i => i.modo === 'elementos')) {
     for (const e of V.O.elems) {
       if (e.k === 'sal' && est['sal-' + e.prog]?.st === 'term' && desdeB(est['sal-' + e.prog].fecha)) { const v = e[it.campo]?.[it.campo === 'gav' ? 'vol' : 'sup'] || 0; ej[it.n] = (ej[it.n] || 0) + v; eventos.push([est['sal-' + e.prog].fecha, it.n, v]); }

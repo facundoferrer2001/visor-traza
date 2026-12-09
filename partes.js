@@ -79,28 +79,97 @@ function nuevoParte(base) {
   abrirParte();
 }
 /* ---------- parte desde texto pegado (WhatsApp, notas): fecha, tareas con progresivas y cantidades ---------- */
-const CLAVES = [[/subrasante/i, 7], [/terrapl[eé]n/i, 9], [/estabilizado|reciclad|\bbase\b(?! de asiento)/i, 10], [/base de asiento/i, 8], [/limpieza/i, 1], [/excavaci[oó]n|desag[uü]e|cuneta/i, 2], [/gavi[oó]n/i, 16], [/colchoneta/i, 17], [/alambrad/i, 15], [/se[nñ]al/i, 11]];
-function parteDeTexto(txt) {
-  const lin = String(txt).split(/\r?\n/).map(l => l.replace(/^[\s•*·-]+/, '').trim()).filter(Boolean);
-  let fecha = R().hoy(); const tareas = [];
-  for (const l of lin) {
-    const f = l.match(/^(?:d[ií]a|fecha)?\s*:?\s*(\d{1,2})\s*[\/.-]\s*(\d{1,2})(?:\s*[\/.-]\s*(\d{2,4}))?\s*:?\s*$/i);
-    if (f) { const a = f[3] ? (f[3].length === 2 ? '20' + f[3] : f[3]) : R().hoy().slice(0, 4); fecha = `${a}-${f[2].padStart(2, '0')}-${f[1].padStart(2, '0')}`; continue; }
-    const pr = [...l.matchAll(/(\d{1,2})\s*\+\s*(\d{1,3}(?:[.,]\d+)?)/g)].map(m => +m[1] * 1000 + +m[2].replace(',', '.'));
-    const q = l.replace(/\d{1,2}\s*\+\s*\d{1,3}(?:[.,]\d+)?/g, '').match(/(\d+(?:[.,]\d+)?)\s*(viajes?|m3|m³|m2|m²|ml|tn|ton|hs|u)\b/i);
-    const it = (CLAVES.find(([re]) => re.test(l)) || [])[1] ?? null;
-    let un = q ? q[2].toLowerCase().replace('m3', 'm³').replace('m2', 'm²').replace(/^viaje$/, 'viajes') : '';
-    tareas.push({ item: q ? null : it, desc: l.replace(/^./, c => c.toUpperCase()), desde: pr[0] ?? null, hasta: pr[1] ?? null, lado: 'Ambos', cant: q ? +q[1].replace(',', '.') : null, unidad: un, obs: '' });
+/* ---------- parte desde texto pegado (WhatsApp, notas) ----------
+   Uno o varios días ("Día 8/12"). Cada renglón se parte en tareas con su tramo; quedan como registro (no se miden:
+   lo que se certifica son los tramos terminados por capa). Las alcantarillas transversales pasan a "en ejecución"
+   con media alcantarilla y a "terminada" con la otra mitad. */
+function progsDe(s) {
+  const out = [], q = []; let m;
+  const re = /(\d{1,2})\s*\+\s*(\d{1,3})(?!\d)|\b(\d{1,2})\.(\d{3})\b(?![.,]?\d)|\b(\d{4,5})\b(?!\s*(?:viajes?|m3|m³|m2|tn|hs))|\b(?:prog(?:resiva)?|prg)\.?\s*(\d{1,2})\b(?![\d.+])|(\d+(?:[.,]\d+)?)\s*(viajes?|m3|m³|m2|m²|tn)\b/gi;
+  while ((m = re.exec(s))) {
+    if (m[1]) out.push(+m[1] * 1000 + +m[2]);
+    else if (m[3]) out.push(+m[3] * 1000 + +m[4]);
+    else if (m[5]) { const v = +m[5]; if (v >= 100 && v <= 30000) out.push(v); }
+    else if (m[6]) out.push(+m[6] * 1000);
+    else if (m[7]) q.push([+m[7].replace(',', '.'), m[8].toLowerCase().replace(/^viaje$/, 'viajes').replace('m3', 'm³').replace('m2', 'm²')]);
   }
-  return { fecha, tareas };
+  return { p: out, q };
+}
+function clasificar(s) {
+  const t = s.toLowerCase();
+  if (/alcantarilla/.test(t)) return { alc: /otra mitad|termin|complet/.test(t) ? 'term' : 'ejec' };
+  if (/secad|secando|listo para|estaque|estaca|replante/.test(t)) return { info: true };
+  if (/recicl|reclam|\bbase\b(?! de asiento)|estabiliz/.test(t)) return { capa: 'base' };
+  if (/terrapl/.test(t)) return { capa: 'terraplen' };
+  if (/piedra|base de asiento/.test(t)) return { capa: 'asiento' };
+  if (/su[bv]?r+asante|surrasante/.test(t)) return { capa: 'subrasante' };
+  if (/arena|suelo|material/.test(t)) return { info: true };
+  return null;
+}
+function parteDeTexto(txt) {
+  const dias = []; let dia = null;
+  const nuevoDia = f => (dia = { fecha: f, tareas: [], texto: [] }, dias.push(dia), dia);
+  for (let l of String(txt).split(/\r?\n/)) {
+    l = l.replace(/^[\s•*·-]+/, '').trim(); if (!l) continue;
+    const f = l.match(/^(?:d[ií]a|fecha)?\s*:?\s*(\d{1,2})\s*[\/.-]\s*(\d{1,2})(?:\s*[\/.-]\s*(\d{2,4}))?\s*:?\s*(.*)$/i);
+    if (f && (/^(d[ií]a|fecha)/i.test(l) || !f[4])) {
+      const a = f[3] ? (f[3].length === 2 ? '20' + f[3] : f[3]) : R().hoy().slice(0, 4); nuevoDia(`${a}-${f[2].padStart(2, '0')}-${f[1].padStart(2, '0')}`);
+      l = f[4].trim(); if (!l) continue;
+    }
+    if (!dia) nuevoDia(R().hoy());
+    dia.texto.push(l);
+    // partir el renglón en tareas: comas, espacios dobles, "y también", "y se"
+    const seg = l.split(/\s*,\s*(?=[a-záéíóúñ])|\s{2,}(?=(?:se|tan?bi[eé]n|y)\b)|\s+(?:y\s+)?tan?bi[eé]n\s+|\s+(?:y\s+)?(?=se\s+(?:cort|carg|coloc|recicl|reclam|cubr|trabaj|termin|hizo|est[aá]|sec|estaque|realiz)\w*)/i).map(x => x.trim()).filter(Boolean);
+    const T = seg.map(s => ({ s, ...progsDe(s), c: clasificar(s) }));
+    T.forEach((x, i) => { // sin progresivas: toma las del siguiente (o anterior); sin verbo reconocible: hereda la clase del anterior
+      if (!x.p.length) x.p = (T.slice(i + 1).find(y => y.p.length) || T.slice(0, i).reverse().find(y => y.p.length) || { p: [] }).p;
+      if (!x.c) x.c = T[i - 1]?.c || { info: true };
+    });
+    for (const x of T) {
+      const [a, b] = x.p.length > 1 ? [Math.min(x.p[0], x.p[1]), Math.max(x.p[0], x.p[1])] : [x.p[0] ?? null, null];
+      const t = { desc: x.s.replace(/^./, c => c.toUpperCase()), desde: a, hasta: b, lado: 'Ambos', cant: null, unidad: '', obs: '', item: null };
+      if (x.q.length) [t.cant, t.unidad] = x.q[0];
+      if (x.c.capa) t.capa = x.c.capa;
+      if (x.c.alc && a != null) {
+        const e = V.O.elems.filter(e => e.k === 'alc' && e.tipo === 'Transversal').sort((p, q) => Math.abs(p.prog - a) - Math.abs(q.prog - a))[0];
+        if (e && Math.abs(e.prog - a) <= 40) { t.alc = { id: V.eid(e), st: x.c.alc, n: e.n }; t.obs = `Alcantarilla N° ${e.n} → ${x.c.alc === 'term' ? 'terminada' : 'en ejecución'}`; }
+        else t.obs = 'No hay alcantarilla transversal en esa progresiva';
+      }
+      dia.tareas.push(t);
+    }
+  }
+  return dias;
 }
 function pegarParte() { $('ppTxt').value = ''; $('mPegar').hidden = false; $('ppTxt').focus(); }
-function usarPegado() {
+const orden = { pend: 0, ejec: 1, term: 2 };
+async function aplicarAlcantarillas(p) { // sube el estado de las alcantarillas nombradas en el parte (nunca lo baja)
+  let n = 0;
+  for (const t of p.tareas || []) if (t.alc) {
+    const cur = V.estado?.(t.alc.id) || 'pend', prevF = R().EST[t.alc.id]?.fecha;
+    if (t.alc.st === 'ejec' && cur === 'ejec' && prevF && prevF < p.fecha) t.alc.st = 'term', t.obs = `Alcantarilla N° ${t.alc.n} → terminada (segunda mitad)`; // la segunda "media" la completa
+    if (orden[t.alc.st] > orden[cur]) { await R().marcarElem(t.alc.id, t.alc.st, p.fecha, 'Parte diario ' + R().fFecha(p.fecha)); n++; }
+  }
+  if (n) V.refrescarElems(); return n;
+}
+async function usarPegado() {
   const t = $('ppTxt').value.trim(); if (!t) { $('mPegar').hidden = true; return; }
-  const { fecha, tareas } = parteDeTexto(t); $('mPegar').hidden = true;
-  nuevoParte(); P.fecha = fecha; P.tareas = tareas; P.novedades = t; abrirParte();
-  $('ptTareas').querySelectorAll('.tarea').forEach(recalcular);
-  R().avisar(`${tareas.length} tarea${tareas.length === 1 ? '' : 's'} del ${R().fFecha(fecha)}: revisá y guardá`);
+  const dias = parteDeTexto(t).filter(d => d.tareas.length); $('mPegar').hidden = true;
+  if (!dias.length) { R().avisar('No encontré tareas en el texto'); return; }
+  if (dias.length === 1) {
+    const d = dias[0]; nuevoParte(); P.fecha = d.fecha; P.tareas = d.tareas; P.novedades = d.texto.join('\n'); abrirParte();
+    $('ptTareas').querySelectorAll('.tarea').forEach(recalcular);
+    R().avisar(`${d.tareas.length} tarea${d.tareas.length === 1 ? '' : 's'} del ${R().fFecha(d.fecha)}: revisá y guardá`); return;
+  }
+  // varios días: se guardan como borradores, uno por día
+  if (!(await R().pedirNombre())) return;
+  let creados = 0, salt = 0;
+  for (const d of dias) {
+    let id = `${d.fecha}-general`; if (PARTES[id]) { salt++; id = `${d.fecha}-whatsapp`; if (PARTES[id]) continue; }
+    const tareas = d.tareas;
+    const rec = { fecha: d.fecha, frente: '', frenteNombre: '', cond: 'Normal', lluvia: null, hPerdidas: null, personal: [], equipos: [], tareas, novedades: d.texto.join('\n'), fotos: [], cerrado: false, autor: R().usuario, editadoPor: R().usuario, t: Date.now(), tMod: Date.now() };
+    await R().kPut('parte', id, rec); PARTES[id] = rec; await aplicarAlcantarillas(rec); creados++;
+  }
+  renderLista(); R().sincronizar(); R().avisar(`${creados} partes cargados como borrador${salt ? ' (algunos días ya tenían parte: se agregaron aparte)' : ''}`);
 }
 
 function abrirParte(id) {
@@ -160,8 +229,9 @@ function renderTareas() {
   $('ptUniDL').innerHTML = UNIDADES.map(u => `<option value="${u}">`).join('');
 }
 function leerTareas() {
-  return [...$('ptTareas').querySelectorAll('.tarea')].map(d => { const g = f => d.querySelector(`[data-f=${f}]`).value.trim(); const it = d.querySelector('[data-f=item]'); return { item: it && it.value ? +it.value : null, desc: g('desc'), desde: parseProg(g('desde')), hasta: parseProg(g('hasta')), lado: g('lado'), cant: num(g('cant')), auto: !!d.querySelector('[data-f=cant]').dataset.auto, unidad: g('unidad'), obs: g('obs') }; }).filter(t => t.desc || t.cant != null || t.item);
+  return [...$('ptTareas').querySelectorAll('.tarea')].map(d => ({ ...(P.tareas[+d.dataset.i] || {}), ...leer1(d) })).filter(t => t.desc || t.cant != null || t.item);
 }
+function leer1(d) { return (d => { const g = f => d.querySelector(`[data-f=${f}]`).value.trim(); const it = d.querySelector('[data-f=item]'); return { item: it && it.value ? +it.value : null, desc: g('desc'), desde: parseProg(g('desde')), hasta: parseProg(g('hasta')), lado: g('lado'), cant: num(g('cant')), auto: !!d.querySelector('[data-f=cant]').dataset.auto, unidad: g('unidad'), obs: g('obs') }; })(d); }
 function leerForm() {
   P.fecha = $('ptFecha').value || R().hoy(); P.frente = $('ptFrente').value; P.frenteNombre = P.frente ? (CAT[P.frente]?.nombre || P.frenteNombre) : '';
   P.cond = $('ptCond').value; P.lluvia = num($('ptLluvia').value); P.hPerdidas = num($('ptHPerd').value);
@@ -175,7 +245,7 @@ async function guardarParte(cerrar) {
   const prev = PARTES[id];
   const rec = { ...P, id: undefined, cerrado: cerrar || P.cerrado, autor: prev?.autor || R().usuario, editadoPor: R().usuario, t: prev?.t || Date.now(), tMod: Date.now() };
   delete rec.id;
-  await R().kPut('parte', id, rec); PARTES[id] = rec; P.id = id;
+  await R().kPut('parte', id, rec); PARTES[id] = rec; P.id = id; await aplicarAlcantarillas(rec);
   (prev?.fotos || []).filter(f => !pFotos.includes(f)).forEach(f => V.dbDel('fotos', f));
   $('mParte').hidden = true; renderLista(); R().sincronizar(); R().avisar(cerrar ? 'Parte cerrado' : 'Parte guardado');
 }
@@ -235,7 +305,7 @@ $('ptPers').addEventListener('change', e => { if (e.target.matches('input[type=c
 $('ptEq').addEventListener('change', e => { if (e.target.matches('input[type=checkbox]')) { const h = $('ptEq').querySelector(`input[data-h="${CSS.escape(e.target.dataset.id)}"]`); if (e.target.checked && !h.value) h.value = 8; } P.equipos = leerChecks($('ptEq'), P.equipos, 'eq'); $('ptEqN').textContent = `${P.equipos.length} · ${P.equipos.reduce((s, x) => s + (+x.horas || 0), 0)} h`; });
 $('ptTodosPers').addEventListener('click', () => { $('ptPers').querySelectorAll('input[type=checkbox]').forEach(c => { if (!c.checked) { c.checked = true; const h = $('ptPers').querySelector(`input[data-h="${CSS.escape(c.dataset.id)}"]`); if (!h.value) h.value = 9; } }); P.personal = leerChecks($('ptPers'), P.personal, 'pers'); renderPers(); });
 $('ptAddTarea').addEventListener('click', () => { P.tareas = leerTareas(); P.tareas.push({ desc: '', lado: 'Ambos' }); renderTareas(); $('ptTareas').lastElementChild?.querySelector('input')?.focus(); });
-$('ptTareas').addEventListener('click', e => { if (e.target.classList.contains('quitar')) { e.target.closest('.tarea').remove(); P.tareas = leerTareas(); } else if (e.target.classList.contains('aqui')) aquiProg(e.target); });
+$('ptTareas').addEventListener('click', e => { if (e.target.classList.contains('quitar')) { e.target.closest('.tarea').remove(); P.tareas = leerTareas(); renderTareas(); } else if (e.target.classList.contains('aqui')) aquiProg(e.target); });
 function recalcular(d) {
   const sel = d.querySelector('[data-f=item]'); if (!sel || !sel.value) return;
   const it = V.computo.item(sel.value), q = d.querySelector('[data-f=cant]'), g = f => d.querySelector(`[data-f=${f}]`);

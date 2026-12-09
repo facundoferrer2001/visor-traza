@@ -222,7 +222,13 @@ async function renderRegistro() {
   renderClima();
 }
 V.onRegistro = () => { renderRegistro(); cargarClima(); };
-V.reg = { eAll, ePut, post, elegirObra, desconectar, kPut, kDel, kAll, pedirNombre, sincronizar, avisar, guardarFotos, pintarFotos, urlFoto, hoy, fFecha, nuevoId, WMO, get usuario() { return USUARIO; }, get clima() { return CLIMA; }, get lluvias() { return LLU; }, cargarClima };
+/* marcar estado de un elemento o guardar un registro de estado (tramos) desde otros módulos */
+async function marcarElem(id, st, fecha, nota, extra = {}) {
+  const prev = EST[id] || {}, e = V.O.elems.find(x => V.eid(x) === id);
+  const rec = { ...prev, ...extra, st, fecha, nota: nota ?? prev.nota ?? '', hist: [...(prev.hist || []), { st, fecha, t: Date.now(), autor: USUARIO }], t: Date.now(), prog: extra.prog ?? e?.prog ?? prev.prog, tipo: extra.tipo || e?.k || prev.tipo, autor: USUARIO };
+  await kPut('estado', id, rec); EST[id] = rec; return rec;
+}
+V.reg = { marcarElem, get EST() { return EST; }, eAll, ePut, post, elegirObra, desconectar, kPut, kDel, kAll, pedirNombre, sincronizar, avisar, guardarFotos, pintarFotos, urlFoto, hoy, fFecha, nuevoId, WMO, get usuario() { return USUARIO; }, get clima() { return CLIMA; }, get lluvias() { return LLU; }, cargarClima };
 V.onElem = abrirElem;
 
 /* ---------- respaldo ---------- */
@@ -292,7 +298,8 @@ async function sincronizar(manual) {
         fotosUrl.push(FS[f]);
       }
       let data;
-      if (tipo === 'estado') { const e = V.O.elems.find(x => V.eid(x) === id); const pro = id.startsWith('pro-'); data = { titulo: pro ? 'Protección alcantarilla ' + V.fprog(rec.prog) : e ? V.descElem(e).t : id, tipo: pro ? 'Protección' : e?.k === 'sal' ? 'Salto' : e?.tipo ? 'Alcantarilla ' + e.tipo.toLowerCase() : '', prog: rec.prog, st: rec.st, fecha: rec.fecha, nota: rec.nota, fotosUrl, autor: rec.autor }; }
+      if (tipo === 'estado' && rec.tipo === 'tramo') data = { titulo: `${rec.capaNom} ${V.fprog(rec.desde)} a ${V.fprog(rec.hasta)}`, tipo: 'Tramo terminado', prog: rec.desde, st: rec.borrado ? 'anulado' : rec.st, fecha: rec.fecha, nota: [`${Math.round(rec.hasta - rec.desde)} m`, rec.cant != null ? `${rec.cant} ${rec.un || ''}` : '', rec.nota].filter(Boolean).join(' · '), fotosUrl, autor: rec.autor };
+      else if (tipo === 'estado') { const e = V.O.elems.find(x => V.eid(x) === id); const pro = id.startsWith('pro-'); data = { titulo: pro ? 'Protección alcantarilla ' + V.fprog(rec.prog) : e ? V.descElem(e).t : id, tipo: pro ? 'Protección' : e?.k === 'sal' ? 'Salto' : e?.tipo ? 'Alcantarilla ' + e.tipo.toLowerCase() : '', prog: rec.prog, st: rec.st, fecha: rec.fecha, nota: rec.nota, fotosUrl, autor: rec.autor }; }
       else if (tipo === 'obs') data = { ...rec, fotosUrl };
       else data = { mm: rec.mm, autor: rec.autor, titulo: rec.titulo, fotosUrl };
       const { sincT, ...limpio } = rec; data.rec = limpio;
