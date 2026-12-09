@@ -42,7 +42,7 @@
     </div>
     <div class="cr" id="fCR"><span class="crv">—</span><span class="crl">terraplén / desmonte</span></div>
   </div>
-  <button id="secBtn" class="secbtn" type="button" aria-label="Cambiar de sección"><span id="secTxt">Datos del punto</span><span class="flecha">▾</span></button>
+  <div class="secFila"><button id="secVolver" class="volver" type="button" aria-label="Volver" hidden>‹</button><button id="secBtn" class="secbtn" type="button" aria-label="Cambiar de sección"><span id="secTxt">Datos del punto</span><span class="flecha">▾</span></button></div>
   <div class="tab" id="t-datos">
     <div class="gridd" id="fDatos"></div>
   </div>
@@ -111,7 +111,6 @@
       <button type="button" data-t="registro" data-i="libro">Registro y avance de obra</button>
       <button type="button" data-t="clima" data-i="clima">Clima y lluvias</button>
       <button type="button" data-t="partes" data-i="parte">Partes diarios</button>
-      <button type="button" id="cjCal" data-i="cal">Calendario <span class="badge" id="calBadge" hidden></span></button>
       <button type="button" data-t="equipo" data-i="gente">Personal y equipos</button>
     </div>
     <div class="nav">
@@ -203,7 +202,7 @@
 
 <div id="pagCal" class="pantalla" hidden>
   <div class="ini" id="t-cal">
-    <div class="empCab"><button type="button" id="calVolver" class="link">‹ Mapa</button><h2>Calendario</h2></div>
+    <div class="empCab"><button type="button" id="calVolver" class="volver" aria-label="Volver">‹</button><h2>Calendario</h2></div>
     <div class="card">
     <div class="calCab"><button type="button" id="calPrev" class="calNav" aria-label="Mes anterior">‹</button><b id="calMes"></b><button type="button" id="calSig" class="calNav" aria-label="Mes siguiente">›</button><button type="button" id="calHoy" class="link">Hoy</button></div>
     <div class="calGrid" id="calGrid"></div>
@@ -220,7 +219,7 @@
 
 <div id="pagEmp" class="pantalla" hidden>
   <div class="ini">
-    <div class="empCab"><button type="button" id="empVolver" class="link">‹ Inicio</button><h2 id="empTit">Personal y equipos</h2></div>
+    <div class="empCab"><button type="button" id="empVolver" class="volver" aria-label="Volver">‹</button><h2 id="empTit">Personal y equipos</h2></div>
     <div class="card" id="empCuerpo"></div>
   </div>
 </div>

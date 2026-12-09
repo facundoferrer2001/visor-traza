@@ -219,3 +219,6 @@ li.hecha .t b{text-decoration:line-through;color:var(--sub)}
 h3.rojo{color:var(--rojo)}
 .badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:var(--rojo);color:#fff;font-size:12px;line-height:20px;text-align:center;margin-left:6px}.badge[hidden]{display:none}
 .cab[hidden]{display:none}
+.secFila{display:flex;align-items:center;gap:8px;flex:none}.secFila .secbtn{margin:10px 0 6px}
+.volver{flex:none;width:44px;height:44px;border-radius:22px;background:#eef1f3;font-size:30px;line-height:40px;color:var(--ink);padding:0 0 4px}.volver[hidden]{display:none}
+.empCab .volver{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.1)}

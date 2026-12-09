@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.11.3';
+const VERSION = '0.11.4';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -514,7 +514,6 @@ function cerrarBuscar() { $('buscar').hidden = true; $('top').classList.remove('
 $('btnBuscar').addEventListener('click', () => { $('buscar').hidden = false; $('top').classList.add('buscando'); $('q').value = ''; $('q').focus(); });
 $('qCerrar').addEventListener('click', cerrarBuscar);
 $('btnCal').addEventListener('click', () => window.__visor.abrirCalendario?.());
-$('cjCal').addEventListener('click', () => { cerrarCajon(); window.__visor.abrirCalendario?.(); });
 $('btnGps').addEventListener('click', () => { if (estado.sim != null) volverGps(); else { setSeguir(!estado.seguir); if (estado.seguir && estado.gps) centrar(toLL(estado.gps.p.E, estado.gps.p.N), Math.max(map.getZoom(), 17)); } });
 $('volverGps').addEventListener('click', volverGps);
 const SECS = { datos: 'Datos del punto', perfil: 'Perfil longitudinal', seccion: 'Sección transversal', elem: 'Elementos', registro: 'Registro y avance de obra', clima: 'Clima y lluvias', partes: 'Partes diarios', equipo: 'Personal y equipos' };
@@ -524,13 +523,14 @@ function irSeccion(t) {
   document.querySelectorAll('#nav [data-t]').forEach(x => x.classList.toggle('act', x.dataset.t === t));
   document.querySelectorAll('.tab').forEach(x => x.hidden = x.id !== 't-' + t);
   $('secTxt').textContent = SECS[t]; cerrarCajon();
-  document.querySelector('#ficha .cab').hidden = !['datos', 'perfil', 'seccion'].includes(t); // la cabecera del punto solo donde importa
+  document.querySelector('#ficha .cab').hidden = !['datos', 'perfil', 'seccion'].includes(t); $('secVolver').hidden = t === 'datos'; // la cabecera del punto solo donde importa
   if (['equipo', 'partes', 'registro'].includes(t)) fijarHoja('full'); else if (HOJA.pos === 'min') fijarHoja('mid'); requestAnimationFrame(dibujarActivo);
 }
 function abrirCajon() { $('cajon').hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => $('cajon').classList.add('abierto'))); window.__visor.onCajon?.(); }
 function cerrarCajon() { $('cajon').classList.remove('abierto'); $('cajon').hidden = true; }
 $('btnMenu').addEventListener('click', abrirCajon);
 $('secBtn').addEventListener('click', abrirCajon);
+$('secVolver').addEventListener('click', () => { irSeccion('datos'); fijarHoja('mid'); });
 $('cajon').addEventListener('click', e => { if (e.target === $('cajon')) cerrarCajon(); });
 $('nav').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) irSeccion(b.dataset.t); });
 $('cjAjustes').addEventListener('click', () => { cerrarCajon(); $('menu').hidden = false; window.__visor.onAjustes?.(); });
@@ -546,7 +546,7 @@ marcarSel();
 /* ---------- ficha deslizable: tres alturas (mín., media, completa) ---------- */
 const HOJA = { pos: 'mid', arr: null };
 function alturasHoja() {
-  const f = $('ficha'), pb = parseFloat(getComputedStyle(f).paddingBottom) || 0, sb = $('secBtn');
+  const f = $('ficha'), pb = parseFloat(getComputedStyle(f).paddingBottom) || 0, sb = $('secBtn').parentElement;
   const min = Math.round(sb.offsetTop + sb.offsetHeight + 6 + pb);
   const full = Math.round(innerHeight - $('top').getBoundingClientRect().bottom - 6);
   return { min, mid: Math.max(min + 60, Math.min(full, Math.round(innerHeight * 0.5))), full };
