@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.9.3';
+const VERSION = '0.9.4';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -341,6 +341,15 @@ function dibujarElem(e) {
     const sa = window.__visor?.estado?.('alas-' + eid(e)) || 'pend', styA = { ...sty, color: ESTADO[sa][1] || descElem(e).c, weight: sa === 'pend' ? 5 : 7, opacity: ex && sa === 'pend' ? .6 : 1 };
     ls.push(L.polyline(alas(A, -ux, -uy).map(q => toLL(...q)), styA));
     ls.push(L.polyline(alas(B, ux, uy).map(q => toLL(...q)), styA));
+    if (e.prot?.col?.L) { // colchoneta de protección a la salida (lado de terreno más bajo): rectángulo L (sentido del agua) × A (ancho)
+      const tA = grilla(G.tn, e.prog, (e.ji ?? 8) + 4), tB = grilla(G.tn, e.prog, -((e.jd ?? 8) + 4));
+      const [S, sx, sy] = tA != null && tB != null && tA < tB ? [A, -ux, -uy] : [B, ux, uy];
+      const cl = e.prot.col.L, ca = (e.prot.col.A || 4) / 2, px = -sy, py = sx;
+      const R0 = [S[0] + sx * ala * .7, S[1] + sy * ala * .7], R1 = [R0[0] + sx * cl, R0[1] + sy * cl];
+      const sp = window.__visor?.estado?.('pro-' + e.prot.prog) || 'pend';
+      ls.push(L.polygon([[R0[0] + px * ca, R0[1] + py * ca], [R1[0] + px * ca, R1[1] + py * ca], [R1[0] - px * ca, R1[1] - py * ca], [R0[0] - px * ca, R0[1] - py * ca]].map(q => toLL(...q)),
+        { color: ESTADO[sp][1] || '#6b5a3e', weight: sp === 'pend' ? 1.5 : 3, fillColor: sp === 'pend' ? '#b59a6d' : ESTADO[sp][1], fillOpacity: sp === 'pend' ? .55 : .5, dashArray: sp === 'pend' ? '3 2' : null }));
+    }
     ls.push(L.polyline([toLL(...A), toLL(...B)], { color: '#000', weight: 22, opacity: 0, interactive: true })); // zona de toque más ancha
   } else if (e.k === 'sal') {
     // salto: rectángulo gris orientado según el eje; el borde toma el color del estado

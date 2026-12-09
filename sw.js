@@ -1,5 +1,5 @@
 // Service worker: app disponible sin señal y teselas satelitales en caché.
-const APP = 'visor-app-v0.9.3';
+const APP = 'visor-app-v0.9.4';
 const TILES = 'teselas-v1';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'registro.js', 'partes.js', 'computo.js', 'equipo.js', 'inicio.js', 'manifest.webmanifest', 'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/proj4.js', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(APP).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
