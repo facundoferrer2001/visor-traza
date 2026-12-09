@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.13.0';
+const VERSION = '0.13.1';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -337,8 +337,14 @@ function dibujarElem(e) {
     else { const o = offElem(e), l2 = (e.lon ?? 10) / 2; A = puntoEje(e.prog - l2, o); B = puntoEje(e.prog + l2, o); }
     const ex = e.estado === 'Existente' && st === 'pend', w = st === 'pend' ? 5 : 7, sty = { color: c, weight: w, opacity: ex ? .6 : 1, dashArray: ex ? '4 4' : null, lineCap: 'round', lineJoin: 'round' };
     const L_ = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, ux = (B[0] - A[0]) / L_, uy = (B[1] - A[1]) / L_, ala = Math.max(2, Math.min(5, L_ * 0.3));
-    const alas = (P, sx, sy) => [[P[0] + ala * (sx * .7 - sy * .7), P[1] + ala * (sy * .7 + sx * .7)], P, [P[0] + ala * (sx * .7 + sy * .7), P[1] + ala * (sy * .7 - sx * .7)]];
-    ls.push(L.polyline([toLL(...A), toLL(...B)], sty));
+    // vanos: un rectángulo por celda o caño (ancho real L, tabique 0,20 m); las alas abren desde los bordes exteriores
+    const n = Math.max(1, e.cant || 1), lv = e.L || 1, sep = lv + 0.2, W = n * lv + (n - 1) * 0.2, px = -uy, py = ux;
+    const alas = (P, sx, sy) => { const h = W / 2, I = [P[0] + px * h, P[1] + py * h], D = [P[0] - px * h, P[1] - py * h];
+      return [[I[0] + ala * (sx * .7 + px * .7), I[1] + ala * (sy * .7 + py * .7)], I, D, [D[0] + ala * (sx * .7 - px * .7), D[1] + ala * (sy * .7 - py * .7)]]; };
+    for (let i = 0; i < n; i++) {
+      const ci = (i - (n - 1) / 2) * sep, h = lv / 2, q = (P, d) => toLL(P[0] + px * d, P[1] + py * d);
+      ls.push(L.polygon([q(A, ci - h), q(B, ci - h), q(B, ci + h), q(A, ci + h)], { ...sty, weight: n > 1 ? 2.5 : w, fillColor: c, fillOpacity: ex ? .3 : .55 }));
+    }
     const sa = window.__visor?.estado?.('alas-' + eid(e)) || 'pend', styA = { ...sty, color: ESTADO[sa][1] || descElem(e).c, weight: sa === 'pend' ? 5 : 7, opacity: ex && sa === 'pend' ? .6 : 1 };
     ls.push(L.polyline(alas(A, -ux, -uy).map(q => toLL(...q)), styA));
     ls.push(L.polyline(alas(B, ux, uy).map(q => toLL(...q)), styA));
