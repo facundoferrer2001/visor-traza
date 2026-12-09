@@ -68,6 +68,7 @@ const IC = {
   clima: 'M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9zM9 21l1-2M13 21l1-2',
   gente: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.5-3.5 3.2-6 6.5-6s6 2.5 6.5 6M16 4.3a3.5 3.5 0 0 1 0 6.4M18.5 14.5c1.7.9 2.8 2.9 3 5.5',
   capas: 'M3 7h18M3 12h18M3 17h18M7 5v4M15 10v4M10 15v4',
+  cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2',
   inicio: 'M3 11l9-7 9 7M5 9.5V20h5v-6h4v6h5V9.5'
 };
 for (const b of document.querySelectorAll('#cajon [data-i]')) b.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[b.dataset.i]}"/></svg>`);

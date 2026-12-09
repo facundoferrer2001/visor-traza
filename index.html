@@ -81,6 +81,17 @@
     <button id="btnAvance2" class="ancho sec" type="button">Cómputo y avance de la obra</button>
     <ul class="lista" id="ptLista"></ul>
   </div>
+  <div class="tab" id="t-cal" hidden>
+    <div class="calCab"><button type="button" id="calPrev" class="calNav" aria-label="Mes anterior">‹</button><b id="calMes"></b><button type="button" id="calSig" class="calNav" aria-label="Mes siguiente">›</button><button type="button" id="calHoy" class="link">Hoy</button></div>
+    <div class="calGrid" id="calGrid"></div>
+    <button id="calNueva" class="ancho" type="button">+ Nueva tarea</button>
+    <h3 id="calDiaTit">Hoy</h3>
+    <ul class="lista" id="calDia"></ul>
+    <h3 id="calVencT" class="rojo" hidden>Vencidas</h3>
+    <ul class="lista" id="calVenc"></ul>
+    <h3 id="calProxT" hidden>Próximas</h3>
+    <ul class="lista" id="calProx"></ul>
+  </div>
   <div class="tab" id="t-equipo" hidden>
     <div class="seg" id="eqAmb"><button type="button" data-a="obra">En esta obra</button><button type="button" data-a="base">Base de la empresa</button></div>
     <div class="seg chico" id="eqSeg"><button type="button" data-c="pers">Personal</button><button type="button" data-c="eq">Equipos</button></div>
@@ -107,6 +118,7 @@
       <button type="button" data-t="registro" data-i="libro">Registro y avance de obra</button>
       <button type="button" data-t="clima" data-i="clima">Clima y lluvias</button>
       <button type="button" data-t="partes" data-i="parte">Partes diarios</button>
+      <button type="button" data-t="cal" data-i="cal">Calendario <span class="badge" id="calBadge" hidden></span></button>
       <button type="button" data-t="equipo" data-i="gente">Personal y equipos</button>
     </div>
     <div class="nav">
@@ -343,6 +355,20 @@
   </div>
 </div>
 
+<div id="mTarea" class="modal" hidden>
+  <div class="caja">
+    <h2 id="taTit">Nueva tarea</h2>
+    <label class="lbl">Tarea <input id="taDesc" placeholder="Ej.: Ensayo de densidad base 16+900"></label>
+    <div class="g2b"><label class="lbl">Fecha <input id="taFecha" type="date"></label><label class="lbl">Responsable <select id="taResp"></select></label></div>
+    <label class="lbl">Progresiva (opcional) <span class="conAqui"><input id="taProg" inputmode="decimal" placeholder="16+900"><button type="button" id="taAqui" class="aqui">aquí</button></span></label>
+    <label class="lbl">Nota <textarea id="taNota" rows="2"></textarea></label>
+    <label class="chk" id="taHechaFila"><input type="checkbox" id="taHecha"> Hecha</label>
+    <button id="taIr" class="ancho sec" type="button" hidden>Ver en el mapa</button>
+    <div class="botones"><button id="taCancelar" class="ancho sec" type="button">Cancelar</button><button id="taGuardar" class="ancho" type="button">Guardar</button></div>
+    <button id="taBorrar" class="ancho peligro" type="button" hidden>Borrar tarea</button>
+  </div>
+</div>
+
 <div id="mPegar" class="modal" hidden>
   <div class="caja">
     <h2>Pegar parte escrito</h2>
@@ -379,6 +405,7 @@
 <script src="partes.js"></script>
 <script src="computo.js"></script>
 <script src="tramos.js"></script>
+<script src="calendario.js"></script>
 <script src="equipo.js"></script>
 <script src="inicio.js"></script>
 </body>

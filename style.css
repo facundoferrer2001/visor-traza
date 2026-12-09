@@ -206,3 +206,13 @@ b.rojo{color:var(--rojo)}
 .conAqui{display:flex;gap:6px}.conAqui input{flex:1;min-width:0}.conAqui .aqui{flex:none;padding:0 10px;border-radius:8px;background:#eef1f3;min-height:44px}
 table.tabla{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.tabla th{text-align:left;color:var(--sub);font-weight:600;border-bottom:1px solid var(--line);padding:4px}.tabla td{padding:5px 4px;border-bottom:1px solid #f1f3f5;vertical-align:top}.tabla tr.sub td{font-weight:700;background:#f8f9fa}
 .capN{display:flex;align-items:center;gap:8px;margin-top:6px}.capN select{padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:15px;background:#fff}
+/* calendario */
+.calCab{display:flex;align-items:center;gap:6px;margin:8px 0}.calCab b{flex:1;text-align:center;font-size:18px}.calNav{width:44px;height:44px;border-radius:22px;background:#eef1f3;font-size:22px}
+.calGrid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}
+.calGrid .cd{font-size:12px;color:var(--sub);padding:2px 0}
+.cdia{position:relative;min-height:44px;border-radius:10px;background:#f6f8f9;font-size:15px}.cdia.hoy{font-weight:700;color:var(--acc);box-shadow:inset 0 0 0 1.5px var(--acc)}.cdia.sel{background:var(--acc);color:#fff}
+.cdia i{position:absolute;left:50%;bottom:5px;width:6px;height:6px;margin-left:-3px;border-radius:3px;background:#1c7ed6}.cdia i.venc{background:var(--rojo)}.cdia i.ok{background:#2b8a3e}.cdia.sel i{box-shadow:0 0 0 1.5px #fff}
+li.hecha .t b{text-decoration:line-through;color:var(--sub)}
+.tchk{flex:none;width:30px;height:30px;border-radius:15px;border:2px solid #adb5bd;background:#fff;color:#fff;font-weight:700;align-self:center}.tchk.on{background:#2b8a3e;border-color:#2b8a3e}
+h3.rojo{color:var(--rojo)}
+.badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:var(--rojo);color:#fff;font-size:12px;line-height:20px;text-align:center;margin-left:6px}.badge[hidden]{display:none}

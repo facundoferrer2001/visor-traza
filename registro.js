@@ -298,7 +298,8 @@ async function sincronizar(manual) {
         fotosUrl.push(FS[f]);
       }
       let data;
-      if (tipo === 'estado' && rec.tipo === 'tramo') data = { titulo: `${rec.capaNom} ${V.fprog(rec.desde)} a ${V.fprog(rec.hasta)}`, tipo: 'Tramo terminado', prog: rec.desde, st: rec.borrado ? 'anulado' : rec.st, fecha: rec.fecha, nota: [`${Math.round(rec.hasta - rec.desde)} m`, rec.cant != null ? `${rec.cant} ${rec.un || ''}` : '', rec.nota].filter(Boolean).join(' · '), fotosUrl, autor: rec.autor };
+      if (tipo === 'estado' && rec.tipo === 'tarea') data = { titulo: rec.desc, tipo: 'Tarea' + (rec.borrado ? ' (borrada)' : ''), prog: rec.prog, st: rec.st === 'term' ? 'hecha' : 'pendiente', fecha: rec.fecha, nota: [rec.resp && 'Resp.: ' + rec.resp, rec.nota].filter(Boolean).join(' · '), fotosUrl, autor: rec.autor };
+      else if (tipo === 'estado' && rec.tipo === 'tramo') data = { titulo: `${rec.capaNom} ${V.fprog(rec.desde)} a ${V.fprog(rec.hasta)}`, tipo: 'Tramo terminado', prog: rec.desde, st: rec.borrado ? 'anulado' : rec.st, fecha: rec.fecha, nota: [`${Math.round(rec.hasta - rec.desde)} m`, rec.cant != null ? `${rec.cant} ${rec.un || ''}` : '', rec.nota].filter(Boolean).join(' · '), fotosUrl, autor: rec.autor };
       else if (tipo === 'estado') { const e = V.O.elems.find(x => V.eid(x) === id); const pro = id.startsWith('pro-'); data = { titulo: pro ? 'Protección alcantarilla ' + V.fprog(rec.prog) : e ? V.descElem(e).t : id, tipo: pro ? 'Protección' : e?.k === 'sal' ? 'Salto' : e?.tipo ? 'Alcantarilla ' + e.tipo.toLowerCase() : '', prog: rec.prog, st: rec.st, fecha: rec.fecha, nota: rec.nota, fotosUrl, autor: rec.autor }; }
       else if (tipo === 'obs') data = { ...rec, fotosUrl };
       else data = { mm: rec.mm, autor: rec.autor, titulo: rec.titulo, fotosUrl };
