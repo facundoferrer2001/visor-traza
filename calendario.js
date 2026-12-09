@@ -53,7 +53,7 @@ async function guardar() {
   const id = edit?.id || 'tarea-' + R().nuevoId('ta'), fecha = $('taFecha').value || R().hoy();
   await R().marcarElem(id, edit && $('taHecha').checked ? 'term' : (edit && !$('taHecha').checked ? 'pend' : 'pend'), fecha, $('taNota').value.trim(),
     { tipo: 'tarea', desc, resp: $('taResp').value, prog: parseProg($('taProg').value), creadaPor: edit?.creadaPor || R().usuario, borrado: false });
-  $('mTarea').hidden = true; dia = fecha; mes = fecha.slice(0, 7); await leer(); pintar(); badges(); R().avisar('Tarea guardada'); R().sincronizar();
+  $('mTarea').hidden = true; dia = fecha; mes = fecha.slice(0, 7); await leer(); pintar(); badges(); R().avisar('Tarea guardada'); R().sincronizar(); V.onTareas?.();
 }
 async function marcar(id) {
   const t = TA.find(x => x.id === id); if (!t || !(await R().pedirNombre())) return;
@@ -73,6 +73,7 @@ async function avisoInicial() {
   if (hoy || v) setTimeout(() => R().avisar([hoy && `${hoy} tarea${hoy > 1 ? 's' : ''} para hoy`, v && `${v} vencida${v > 1 ? 's' : ''}`].filter(Boolean).join(' · ')), 1200);
 }
 
+V.nuevaTarea = async () => { await leer(); dia = R().hoy(); abrir(null); };
 V.abrirCalendario = async () => { $('pagCal').hidden = false; $('pagCal').scrollTop = 0; await leer(); pintar(); };
 $('calVolver').addEventListener('click', () => $('pagCal').hidden = true);
 window.addEventListener('visor-listo', () => setTimeout(avisoInicial, 600));

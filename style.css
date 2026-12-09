@@ -241,3 +241,5 @@ h3.rojo{color:var(--rojo)}
 .pendBtn .badge{position:static;min-width:24px;height:24px;border-radius:12px;background:var(--rojo);color:#fff;font-size:13px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;padding:0 7px}.pendBtn .badge[hidden]{display:none}
 .pendBtn .ir{font-size:22px;color:var(--sub);width:20px;text-align:center}
 #iniPend{margin-top:8px}
+
+#iniPend li:has(#iniPendNuevo){display:flex;flex-direction:column;gap:4px;align-items:stretch;border:0}

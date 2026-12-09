@@ -45,7 +45,10 @@ async function conectar() {
 }
 /* pendientes de todas las obras del teléfono: tareas del calendario de hoy y vencidas, partes que faltan, service y vencimientos de equipos */
 const fC = f => f ? f.slice(8, 10) + '/' + f.slice(5, 7) : '';
+let OBRAS_PEND = [];
+V.onTareas = () => pendientes(OBRAS_PEND);
 async function pendientes(obras) {
+  OBRAS_PEND = obras;
   const hoy = V.reg.hoy(), L = [];
   const d = new Date(hoy + 'T12:00'); d.setDate(d.getDate() - (d.getDay() === 1 ? 2 : 1)); const ayer = d.toISOString().slice(0, 10); // el lunes mira el sábado
   const est = await V.dbAll('estado'), partes = (await V.dbAll('parte')).map(([k]) => String(k));
@@ -67,10 +70,12 @@ async function pendientes(obras) {
   if (pronto) L.push({ o: 'z', html: `<span class="d">🔧</span><span class="t">${pronto} aviso${pronto === 1 ? '' : 's'} de equipos para los próximos días<br><span class="nota">Service, VTV o seguro por vencer</span></span>`, ir: 'eq' });
   L.sort((a, b) => String(a.o).localeCompare(String(b.o)));
   $('iniPend').innerHTML = L.length ? L.slice(0, 12).map((x, i) => `<li class="click" data-i="${i}">${x.html}</li>`).join('') + (L.length > 12 ? `<li><span class="t nota">y ${L.length - 12} más</span></li>` : '') : '<li><span class="t nota">Nada pendiente.</span></li>';
+  if (V.O) $('iniPend').innerHTML += `<li><button type="button" class="ancho sec" id="iniPendNuevo">+ Agregar pendiente</button><span class="nota">Se guarda en el calendario de ${esc(V.O.nombre)}</span></li>`;
   pendientes.L = L.slice(0, 12);
   $('iniPendN').hidden = !L.length; $('iniPendN').textContent = L.length; $('iniPendBtn').classList.toggle('vacio', !L.length);
 }
 async function tocarPend(e) {
+  if (e.target.id === 'iniPendNuevo') { V.nuevaTarea?.(); return; }
   const li = e.target.closest('[data-i]'); if (!li) return; const x = pendientes.L?.[+li.dataset.i]; if (!x) return;
   if (x.ir === 'eq') { V.equipo.abrirEmpresa('eq'); return; }
   sessionStorage.setItem('ir', x.ir);
