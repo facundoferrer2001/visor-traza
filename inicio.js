@@ -26,6 +26,7 @@ async function pintar(msg) {
       <span class="oi">☁</span><span class="ot"><b>${esc(n)}</b><span class="nota">Compartida por el equipo · tocá para descargarla</span></span><span class="ir">↓</span></button>`).join('');
   $('iniObras').innerHTML = h || '<p class="nota">Todavía no hay obras en este teléfono. Conectate con el equipo o agregá el archivo de la obra.</p>';
   if (url && !equipo && navigator.onLine) buscarEquipo(url);
+  pendientes(locales.map(o => o.nombre));
   const n = await V.equipo?.contar?.(); if (n) { $('iniPersN').textContent = n.pers ? `${n.pers} personas` : 'Cargá o importá la lista del personal'; $('iniEqN').textContent = n.eq ? `${n.eq} equipos` : 'Cargá o importá la lista de equipos'; }
 }
 async function buscarEquipo(url) {
@@ -42,6 +43,44 @@ async function conectar() {
     pintar(equipo.length ? 'Conectado. Elegí la obra.' : 'Conectado. Todavía no hay obras compartidas en ese Drive.');
   } catch (e) { pintar('No se pudo conectar: ' + e.message); }
 }
+/* pendientes de todas las obras del teléfono: tareas del calendario de hoy y vencidas, partes que faltan, service y vencimientos de equipos */
+const fC = f => f ? f.slice(8, 10) + '/' + f.slice(5, 7) : '';
+async function pendientes(obras) {
+  const hoy = V.reg.hoy(), L = [];
+  const d = new Date(hoy + 'T12:00'); d.setDate(d.getDate() - (d.getDay() === 1 ? 2 : 1)); const ayer = d.toISOString().slice(0, 10); // el lunes mira el sábado
+  const est = await V.dbAll('estado'), partes = (await V.dbAll('parte')).map(([k]) => String(k));
+  for (const [k, v] of est) {
+    if (v?.tipo !== 'tarea' || v.borrado || v.st === 'term' || !v.fecha || v.fecha > hoy) continue;
+    const obra = String(k).split('|')[0];
+    L.push({ o: v.fecha, html: `<span class="d">${v.fecha === hoy ? 'Hoy' : `<b class="rojo">${fC(v.fecha)}</b>`}</span><span class="t">${esc(v.desc || 'Tarea')}<br><span class="nota">${v.fecha < hoy ? 'Vencida · ' : ''}${esc(obra)}${v.resp ? ' · ' + esc(v.resp) : ''}</span></span>`, obra, ir: 'cal' });
+  }
+  for (const obra of obras) {
+    const P = partes.filter(k => k.startsWith(obra + '|')); if (!P.length) continue; // obras sin partes todavía: no reclama
+    if (!P.some(k => k.startsWith(obra + '|' + ayer))) L.push({ o: ayer, html: `<span class="d">📋</span><span class="t">Falta el parte del ${fC(ayer)}<br><span class="nota">${esc(obra)}</span></span>`, obra, ir: 'partes' });
+  }
+  const eq = (await V.reg.eAll()).map(([, c]) => c).filter(c => c.clase === 'eq' && c.activo !== false);
+  let pronto = 0;
+  for (const c of eq) for (const a of V.equipo?.alertas?.(c) || []) {
+    if (a.c === 'vencido') L.push({ o: 'y', html: `<span class="d">🔧</span><span class="t">${esc(c.interno || '')} ${esc(c.desc || '')}<br><span class="nota rojo">${esc(a.t)}</span>${c.obra ? ` <span class="nota">· ${esc(c.obra)}</span>` : ''}</span>`, ir: 'eq' });
+    else if (a.c === 'pronto') pronto++;
+  }
+  if (pronto) L.push({ o: 'z', html: `<span class="d">🔧</span><span class="t">${pronto} aviso${pronto === 1 ? '' : 's'} de equipos para los próximos días<br><span class="nota">Service, VTV o seguro por vencer</span></span>`, ir: 'eq' });
+  L.sort((a, b) => String(a.o).localeCompare(String(b.o)));
+  $('iniPend').innerHTML = L.length ? L.slice(0, 12).map((x, i) => `<li class="click" data-i="${i}">${x.html}</li>`).join('') + (L.length > 12 ? `<li><span class="t nota">y ${L.length - 12} más</span></li>` : '') : '<li><span class="t nota">Nada pendiente para hoy.</span></li>';
+  pendientes.L = L.slice(0, 12);
+}
+async function tocarPend(e) {
+  const li = e.target.closest('[data-i]'); if (!li) return; const x = pendientes.L?.[+li.dataset.i]; if (!x) return;
+  if (x.ir === 'eq') { V.equipo.abrirEmpresa('eq'); return; }
+  sessionStorage.setItem('ir', x.ir);
+  try { await V.abrirObra(x.obra); irPendiente(); } catch (err) { pintar('No se pudo: ' + err.message); }
+}
+function irPendiente() { // después de abrir la obra (o al recargar con otra obra)
+  const ir = sessionStorage.getItem('ir'); if (!ir) return; sessionStorage.removeItem('ir');
+  setTimeout(() => { if (ir === 'cal') V.abrirCalendario?.(); else if (ir === 'partes') V.irSeccion('partes'); }, 300);
+}
+window.addEventListener('visor-listo', () => setTimeout(irPendiente, 800));
+$('iniPend').addEventListener('click', tocarPend);
 async function tocarObra(e) {
   const b = e.target.closest('button.obra'); if (!b) return;
   try {

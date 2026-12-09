@@ -224,7 +224,7 @@ function cerrarEmpresa() {
   $('pagEmp').hidden = true; V.onInicio?.();
 }
 $('empVolver').addEventListener('click', cerrarEmpresa);
-V.equipo = { abrirEmpresa, async contar() { const L = (await R().eAll()).map(([, c]) => c).filter(c => c.activo !== false); return { pers: L.filter(c => c.clase === 'pers').length, eq: L.filter(c => c.clase === 'eq').length }; } };
+V.equipo = { abrirEmpresa, alertas, async contar() { const L = (await R().eAll()).map(([, c]) => c).filter(c => c.activo !== false); return { pers: L.filter(c => c.clase === 'pers').length, eq: L.filter(c => c.clase === 'eq').length }; } };
 const prevPull = V.onPull; V.onPull = () => { prevPull?.(); if (!$('t-equipo').hidden) cargar(); };
 $('eqSeg').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) { clase = b.dataset.c; pintar(); } });
 $('eqBuscar').addEventListener('input', pintar);
