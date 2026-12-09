@@ -34,13 +34,14 @@ async function calcular() {
       if (e.prot && est['pro-' + e.prot.prog]?.st === 'term' && desdeB(est['pro-' + e.prot.prog].fecha)) { const v = e.prot[it.campo]?.[it.campo === 'gav' ? 'vol' : 'sup'] || 0; ej[it.n] = (ej[it.n] || 0) + v; eventos.push([est['pro-' + e.prot.prog].fecha, it.n, v]); }
     }
   }
-  return { ej, eventos: eventos.sort((a, b) => String(a[0]).localeCompare(String(b[0]))) };
+  const nuevo = {}; for (const [f, n, q] of eventos) if (!B || f !== B.fecha || !B.cant[n]) nuevo[n] = (nuevo[n] || 0) + q;
+  return { ej, nuevo, eventos: eventos.sort((a, b) => String(a[0]).localeCompare(String(b[0]))) };
 }
 async function abrir() {
   if (!C()) { V.reg.avisar('Esta obra no tiene cómputo cargado'); return; }
   PRECIOS = (await V.dbGet('kv', 'precios|' + V.O.nombre)) || (C().precios ? { precios: C().precios } : null);
-  const { ej, eventos } = await calcular(); const P = PRECIOS?.precios;
-  const filas = C().items.map(it => { const e = ej[it.n] || 0, base = it.proy || it.contr, pct = base ? e / base : 0; return { it, e, pct, monto: P?.[it.n] ? e * P[it.n] : null, montoP: P?.[it.n] ? base * P[it.n] : null }; });
+  const { ej, nuevo, eventos } = await calcular(); const P = PRECIOS?.precios;
+  const filas = C().items.map(it => { const e = ej[it.n] || 0, base = it.proy || it.contr, pct = base ? e / base : 0; return { it, e, pct, nv: nuevo[it.n] || 0, monto: P?.[it.n] ? Math.min(e, base) * P[it.n] : null, montoP: P?.[it.n] ? base * P[it.n] : null }; }); // el total no suma más que lo proyectado de cada ítem
   let cab = '';
   if (P) {
     const tot = filas.reduce((s, f) => s + (f.monto || 0), 0), totP = filas.reduce((s, f) => s + (f.montoP || 0), 0);
@@ -51,12 +52,12 @@ async function abrir() {
   $('avCab').innerHTML = cab;
   $('avItems').innerHTML = filas.map(f => `<div class="avi"><div class="avn"><span><b>${f.it.n}.</b> ${esc(corto(f.it.desc))}</span><b>${fmt(f.pct * 100, 1)} %</b></div>
     <div class="avb"><i class="t" style="width:${Math.min(100, f.pct * 100)}%"></i></div>
-    <div class="nota">${fmt(f.e, f.it.un === 'Ha' ? 2 : 1)} de ${fmt(f.it.proy || f.it.contr, 1)} ${esc(f.it.un)} (contractual ${fmt(f.it.contr, 1)})${f.monto != null ? ' · ' + pesos(f.monto) : ''}${f.it.modo === 'elementos' ? ' · según saltos y protecciones terminados' : f.it.modo === 'manual' ? '' : ' · se carga en los partes'}</div></div>`).join('');
+    <div class="nota">${fmt(f.e, f.it.un === 'Ha' ? 2 : 1)} de ${fmt(f.it.proy || f.it.contr, 1)} ${esc(f.it.un)} (contractual ${fmt(f.it.contr, 1)})${C().base && f.nv ? ` · al ${esc(V.reg.fFecha(C().base.fecha))}: ${fmt(f.e - f.nv, 1)} + cargado después: ${fmt(f.nv, 1)}` : ''}${f.pct > 1.005 ? ' · <b class="rojo">⚠ supera lo proyectado: revisá los tramos cargados después del ' + esc(V.reg.fFecha(C().base?.fecha || '')) + '</b>' : ''}${f.monto != null ? ' · ' + pesos(f.monto) : ''}${f.it.modo === 'elementos' ? ' · según saltos y protecciones terminados' : f.it.modo === 'manual' ? '' : ' · se mide con los tramos terminados'}</div></div>`).join('');
   $('mAvance').hidden = false;
 }
 function curva(eventos, P, totP, plan) {
-  const pts = []; let acc = 0;
-  for (const [f, n, q] of eventos) { acc += (P[n] || 0) * q; if (pts.length && pts[pts.length - 1][0] === f) pts[pts.length - 1][1] = acc; else pts.push([f, acc]); }
+  const pts = [], cum = {}; let acc = 0;
+  for (const [f, n, q] of eventos) { const it = item(n), tope = it ? (it.proy || it.contr) : Infinity, antes = Math.min(cum[n] || 0, tope); cum[n] = (cum[n] || 0) + q; acc += (P[n] || 0) * (Math.min(cum[n], tope) - antes); if (pts.length && pts[pts.length - 1][0] === f) pts[pts.length - 1][1] = acc; else pts.push([f, acc]); }
   const pl = plan?.length ? plan.map(([f, v]) => [f, v / plan[plan.length - 1][1]]) : [];
   const ej = pts.map(([f, v]) => [f, v / totP]);
   if (ej.length < 2 && !pl.length) return '<p class="nota">La curva de avance aparece cuando haya registros de al menos dos días.</p>';

@@ -148,7 +148,8 @@ function abrir(id) {
 function quitarFoto(id) { fotos = fotos.filter(x => x !== id); R().pintarFotos($('trFotos'), fotos, quitarFoto); }
 function parseProg(t) { t = String(t ?? '').trim().replace(',', '.'); if (!t) return null; let m = t.match(/^(\d+)\s*\+\s*(\d+(?:\.\d+)?)$/); if (m) return +m[1] * 1000 + +m[2]; m = t.match(/^(\d{1,2})\.(\d{3})$/); if (m) return +m[1] * 1000 + +m[2]; return isNaN(+t) ? null : +t; }
 function leerForm() { const [capa, nro] = $('trCapa').value.split('|'); let a = parseProg($('trDesde').value), b = parseProg($('trHasta').value); if (a != null && b != null && a > b) [a, b] = [b, a]; return { capa, nro: capa === 'terr' ? nro : '', desde: a, hasta: b }; }
-function calc() {
+function notaFecha() { const B = V.O?.computo?.base, f = $('trFechaT').value; $('trFechaNota').textContent = !B ? '' : f && f <= B.fecha ? `Terminado hasta el ${R().fFecha(B.fecha)}: ya está incluido en el avance a esa fecha; se dibuja pero no se vuelve a sumar.` : `Si este tramo se terminó antes del ${R().fFecha(B.fecha)}, poné esa fecha para que no se sume dos veces.`; }
+function calc() { notaFecha();
   const f = leerForm(), it = V.computo?.item(CAPA[f.capa]?.item);
   if (f.desde == null || f.hasta == null) { $('trCalc').textContent = 'Indicá desde y hasta (podés usar tu posición con "aquí").'; return; }
   const q = cantidad(f), m = f.hasta - f.desde;
@@ -249,7 +250,7 @@ $('capLista').addEventListener('click', e => { const li = e.target.closest('[dat
 $('capNcap').addEventListener('change', async e => { await V.dbPut('kv', 'capasTerr|' + V.O.nombre, +e.target.value); await leer(); pintar(); });
 $('capZoom').addEventListener('click', () => { const O = V.O; VW = [O.staIni, O.staFin]; pintar(); });
 $('capAqui').addEventListener('click', () => { VW = null; pintar(); });
-['trCapa', 'trDesde', 'trHasta'].forEach(i => $(i).addEventListener('input', calc));
+['trCapa', 'trDesde', 'trHasta', 'trFechaT'].forEach(i => $(i).addEventListener('input', calc));
 $('trAquiD').addEventListener('click', () => aqui('trDesde'));
 $('trAquiH').addEventListener('click', () => aqui('trHasta'));
 $('trFotoIn').addEventListener('change', async e => { const ids = await R().guardarFotos(e.target.files); fotos.push(...ids); R().pintarFotos($('trFotos'), fotos, quitarFoto); e.target.value = ''; });
