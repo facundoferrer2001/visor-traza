@@ -17,7 +17,7 @@ const CAPAS = [
   { k: 'asiento', n: 'Base de asiento', c: '#868e96', item: 8, et: [2] },
 ];
 const CAPA = Object.fromEntries(CAPAS.map(c => [c.k, c]));
-const TERM = 'fin'; // terraplén terminado a cota de proyecto: es el que certifica el volumen
+let NCAP = 3; // capas de terraplén de la obra: cada capa certifica 1/NCAP del volumen del tramo
 
 /* etapas: de los tramos del cómputo (subrasante = etapa 1, base de asiento = etapa 2); si no hay, una sola */
 function etapas() {
@@ -30,16 +30,17 @@ const etapaDe = s => (etapas().find(e => s >= e.a - 1 && s <= e.b + 1) || etapas
 const aplica = (capa, a, b) => etapas().some(e => CAPA[capa].et.includes(e.n) && Math.min(b, e.b) > Math.max(a, e.a));
 
 let T = [];   // tramos vigentes
-async function leer() { T = (await R().kAll('estado')).filter(([k, v]) => String(k).startsWith('tramo-') && v.tipo === 'tramo' && !v.borrado).map(([k, v]) => ({ id: k, ...v })).sort((a, b) => a.desde - b.desde); }
-const nombreCapa = t => CAPA[t.capa]?.n + (t.capa === 'terr' ? (t.nro === TERM ? ' terminado' : ` capa ${t.nro}`) : '');
-const certifica = t => t.capa !== 'terr' || t.nro === TERM;
-function cantidad(t) { const it = CAPA[t.capa]?.item; if (!it || !certifica(t)) return null; const v = V.computo?.auto(it, t.desde, t.hasta); return v > 0 ? Math.round(v * 10) / 10 : null; }
+async function leer() { NCAP = +(await V.dbGet('kv', 'capasTerr|' + V.O?.nombre)) || 3; T = (await R().kAll('estado')).filter(([k, v]) => String(k).startsWith('tramo-') && v.tipo === 'tramo' && !v.borrado).map(([k, v]) => ({ id: k, ...v })).sort((a, b) => a.desde - b.desde); }
+const nombreCapa = t => CAPA[t.capa]?.n + (t.capa === 'terr' ? ` capa ${t.nro}` : '');
+const certifica = t => true;
+const nCapas = () => Math.max(NCAP, ...T.filter(t => t.capa === 'terr').map(t => +t.nro || 0));
+function cantidad(t) { const it = CAPA[t.capa]?.item; if (!it) return null; let v = V.computo?.auto(it, t.desde, t.hasta); if (t.capa === 'terr' && v) v /= NCAP; return v > 0 ? Math.round(v * 10) / 10 : null; }
 
 /* filas del gráfico, de arriba hacia abajo */
 function filas() {
-  const nT = Math.max(3, ...T.filter(t => t.capa === 'terr' && t.nro !== TERM).map(t => +t.nro || 0));
-  return [{ capa: 'estab' }, { capa: 'subr' }, { capa: 'terr', nro: TERM }, ...Array.from({ length: nT }, (_, i) => ({ capa: 'terr', nro: String(nT - i) })), { capa: 'asiento' }]
-    .map(f => ({ ...f, n: f.capa === 'terr' ? (f.nro === TERM ? 'Terraplén terminado' : `Terraplén capa ${f.nro}`) : CAPA[f.capa].n, c: CAPA[f.capa].c }));
+  const nT = nCapas();
+  return [{ capa: 'estab' }, { capa: 'subr' }, ...Array.from({ length: nT }, (_, i) => ({ capa: 'terr', nro: String(i + 1) })), { capa: 'asiento' }]
+    .map(f => ({ ...f, n: f.capa === 'terr' ? `Terraplén capa ${f.nro}` : CAPA[f.capa].n, c: CAPA[f.capa].c }));
 }
 
 /* ---------- gráfico de avance ---------- */
@@ -74,16 +75,16 @@ function pintar() {
   for (let x = Math.ceil(a / paso) * paso; x <= b; x += paso) h += `<line x1="${X(x)}" x2="${X(x)}" y1="${ya + 10}" y2="${ya + 14}" stroke="#868e96"/><text x="${X(x)}" y="${ya + 26}" font-size="10" text-anchor="middle" fill="#5a6670">${fp(x)}</text>`;
   sv.setAttribute('viewBox', `0 0 ${W} ${H}`); sv.setAttribute('height', H);
   sv.innerHTML = `<defs><pattern id="rayado" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#dee2e6" stroke-width="3"/></pattern></defs>${h}`;
-  $('capRango').textContent = `${fp(a)} a ${fp(b)}`;
+  $('capRango').textContent = `${fp(a)} a ${fp(b)}`; $('capNcap').value = String(NCAP);
   resumen(); lista();
 }
 function resumen() {
   // metros terminados por capa sobre el largo donde aplica
   const E = etapas(), largo = c => E.filter(e => CAPA[c].et.includes(e.n)).reduce((s, e) => s + e.b - e.a, 0);
   const metros = (c, nro) => union(T.filter(t => t.capa === c && (nro == null || String(t.nro) === String(nro)))).reduce((s, [x, y]) => s + y - x, 0);
-  $('capRes').innerHTML = [['estab'], ['subr'], ['terr', TERM], ['asiento']].map(([c, nro]) => {
-    const m = metros(c, nro), L = largo(c);
-    return `<div><span class="nota">${esc(c === 'terr' ? 'Terraplén terminado' : CAPA[c].n)}</span><b>${fmt(m / 1000, 2)} km</b><span class="nota">${L ? fmt(m / L * 100, 0) + ' % del total' : ''}</span></div>`;
+  $('capRes').innerHTML = [['estab'], ['subr'], ['terr'], ['asiento']].map(([c]) => {
+    const m = c === 'terr' ? Array.from({ length: NCAP }, (_, i) => metros(c, i + 1)).reduce((a, b) => a + b, 0) / NCAP : metros(c), L = largo(c);
+    return `<div><span class="nota">${esc(c === 'terr' ? `Terraplén (promedio de ${NCAP} capas)` : CAPA[c].n)}</span><b>${fmt(m / 1000, 2)} km</b><span class="nota">${L ? fmt(m / L * 100, 0) + ' % del total' : ''}</span></div>`;
   }).join('');
 }
 function union(L) { const s = L.map(t => [t.desde, t.hasta]).sort((p, q) => p[0] - q[0]), o = []; for (const [x, y] of s) { if (o.length && x <= o[o.length - 1][1]) o[o.length - 1][1] = Math.max(o[o.length - 1][1], y); else o.push([x, y]); } return o; }
@@ -127,7 +128,7 @@ let edit = null, fotos = [];
 function opcionesCapa(sel, nro) {
   const o = [];
   for (const c of CAPAS) {
-    if (c.capas) { for (let i = 1; i <= Math.max(4, ...T.filter(t => t.capa === 'terr').map(t => +t.nro || 0)) ; i++) o.push([`terr|${i}`, `Terraplén capa ${i}`]); o.push([`terr|${TERM}`, 'Terraplén terminado (cota de proyecto)']); }
+    if (c.capas) { for (let i = 1; i <= nCapas(); i++) o.push([`terr|${i}`, `Terraplén capa ${i}`]); }
     else o.push([c.k + '|', c.n]);
   }
   const v = sel ? `${sel}|${sel === 'terr' ? nro : ''}` : '';
@@ -152,13 +153,13 @@ function calc() {
   if (f.desde == null || f.hasta == null) { $('trCalc').textContent = 'Indicá desde y hasta (podés usar tu posición con "aquí").'; return; }
   const q = cantidad(f), m = f.hasta - f.desde;
   $('trCalc').innerHTML = !aplica(f.capa, f.desde, f.hasta) ? `⚠ ${esc(CAPA[f.capa].n)} no corresponde a la etapa de ese tramo.`
-    : `${fmt(m)} m${q != null ? ` · <b>${fmt(q, 1)} ${esc(it?.un || '')}</b> según el cómputo (ítem ${it?.n})` : f.capa === 'terr' ? ' · las capas intermedias quedan registradas; el volumen se certifica con "Terraplén terminado"' : ''}`;
+    : `${fmt(m)} m${q != null ? ` · <b>${fmt(q, 1)} ${esc(it?.un || '')}</b> según el cómputo (ítem ${it?.n})${f.capa === 'terr' ? ` = volumen del tramo ÷ ${NCAP} capas` : ''}` : ''}`;
 }
 async function guardar() {
   const f = leerForm(); if (f.desde == null || f.hasta == null || f.hasta - f.desde < 1) { R().avisar('Revisá desde y hasta'); return; }
   if (!(await R().pedirNombre())) return;
   const id = edit?.id || 'tramo-' + R().nuevoId('t'), q = cantidad(f), it = V.computo?.item(CAPA[f.capa]?.item);
-  await R().marcarElem(id, 'term', $('trFechaT').value || R().hoy(), $('trNota').value.trim(), { tipo: 'tramo', ...f, capaNom: CAPA[f.capa].n + (f.capa === 'terr' ? (f.nro === TERM ? ' terminado' : ' capa ' + f.nro) : ''), prog: f.desde, cant: q, un: it?.un || '', item: certifica(f) ? CAPA[f.capa].item : null, fotos, borrado: false });
+  await R().marcarElem(id, 'term', $('trFechaT').value || R().hoy(), $('trNota').value.trim(), { tipo: 'tramo', ...f, capaNom: CAPA[f.capa].n + (f.capa === 'terr' ? ' capa ' + f.nro : ''), prog: f.desde, cant: q, un: it?.un || '', item: certifica(f) ? CAPA[f.capa].item : null, fotos, borrado: false });
   $('mTramo').hidden = true; await refrescar(); R().avisar('Tramo guardado'); R().sincronizar();
 }
 async function borrar() {
@@ -175,13 +176,13 @@ function dibujarMapa() {
   if (!map.getPane('capas')) { map.createPane('capas'); map.getPane('capas').style.zIndex = 390; }
   if (!capaMapa) capaMapa = L.layerGroup().addTo(map); capaMapa.clearLayers();
   const orden = { asiento: 1, terr: 2, subr: 3, estab: 4 }, paso = 10, O = V.O;
-  const top = s => { let best = null; for (const t of T) if (s >= t.desde && s < t.hasta) { const r = orden[t.capa] + (t.capa === 'terr' && t.nro === TERM ? .5 : 0); if (!best || r > best.r) best = { r, t }; } return best; };
+  const top = s => { let best = null; for (const t of T) if (s >= t.desde && s < t.hasta) { const r = orden[t.capa] + (t.capa === 'terr' ? (nCapas() - (+t.nro || 1)) / (nCapas() + 1) : 0); if (!best || r > best.r) best = { r, t }; } return best; };
   let cur = null, pts = [];
-  const cerrar = () => { if (cur && pts.length > 1) capaMapa.addLayer(L.polyline(pts, { pane: 'capas', color: CAPA[cur.capa].c, weight: 14, opacity: cur.capa === 'terr' && cur.nro !== TERM ? .35 : .55, lineCap: 'butt', interactive: false })); };
+  const cerrar = () => { if (cur && pts.length > 1) capaMapa.addLayer(L.polyline(pts, { pane: 'capas', color: CAPA[cur.capa].c, weight: 14, opacity: .55, lineCap: 'butt', interactive: false })); };
   const a0 = Math.max(O.staIni, Math.min(...T.map(t => t.desde))), b0 = Math.min(O.staFin, Math.max(...T.map(t => t.hasta)));
   for (let s = a0; s <= b0 + paso; s += paso) {
-    const x = top(Math.min(s, b0 - .01)), k = x ? x.t.capa + '|' + (x.t.capa === 'terr' && x.t.nro === TERM ? TERM : '') : null;
-    if (k !== (cur ? cur.capa + '|' + (cur.capa === 'terr' && cur.nro === TERM ? TERM : '') : null)) { if (cur) pts.push(V.toLL(...V.puntoEje(Math.min(s, b0), 0))); cerrar(); cur = x?.t || null; pts = []; }
+    const x = top(Math.min(s, b0 - .01)), k = x ? x.t.capa + '|' + (x.t.capa === 'terr' ? x.t.nro : '') : null;
+    if (k !== (cur ? cur.capa + '|' + (cur.capa === 'terr' ? cur.nro : '') : null)) { if (cur) pts.push(V.toLL(...V.puntoEje(Math.min(s, b0), 0))); cerrar(); cur = x?.t || null; pts = []; }
     if (cur) pts.push(V.toLL(...V.puntoEje(Math.min(s, b0), 0)));
   }
   cerrar();
@@ -200,7 +201,7 @@ async function certificado() {
   for (const c of CAPAS) {
     const tr = L.filter(t => t.capa === c.k); if (!tr.length) continue;
     const it = V.computo.item(c.item); let tot = 0;
-    for (const t of tr.sort((p, q) => p.desde - q.desde)) { const q = cantidad(t) || 0; tot += q; filasC.push([it.n, `${c.n}${c.k === 'terr' ? ' terminado' : ''}`, fp(t.desde), fp(t.hasta), Math.round(t.hasta - t.desde), q, it.un, t.fecha]); }
+    for (const t of tr.sort((p, q) => p.desde - q.desde)) { const q = cantidad(t) || 0; tot += q; filasC.push([it.n, `${c.n}${c.k === 'terr' ? ' capa ' + t.nro + ' (1/' + NCAP + ')' : ''}`, fp(t.desde), fp(t.hasta), Math.round(t.hasta - t.desde), q, it.un, t.fecha]); }
     filasC.push([it.n, `Subtotal ítem ${it.n}`, '', '', '', tot, it.un, '', true]);
   }
   for (const n of [16, 17]) {
@@ -236,7 +237,7 @@ async function cantidadesDesde(fechaBase) {
   return out;
 }
 
-async function refrescar() { await leer(); if (!$('t-capas').hidden) pintar(); dibujarMapa(); }
+async function refrescar() { await leer(); if (!$('t-registro').hidden) pintar(); dibujarMapa(); }
 V.tramos = { refrescar, cantidadesDesde, abrir };
 V.onCapas = async () => { await leer(); VW = null; pintar(); };
 window.addEventListener('visor-listo', () => setTimeout(refrescar, 400));
@@ -245,6 +246,7 @@ gestos();
 $('capNuevo').addEventListener('click', () => abrir(null));
 $('capCert').addEventListener('click', abrirCert);
 $('capLista').addEventListener('click', e => { const li = e.target.closest('[data-id]'); if (li) abrir(li.dataset.id); });
+$('capNcap').addEventListener('change', async e => { await V.dbPut('kv', 'capasTerr|' + V.O.nombre, +e.target.value); await leer(); pintar(); });
 $('capZoom').addEventListener('click', () => { const O = V.O; VW = [O.staIni, O.staFin]; pintar(); });
 $('capAqui').addEventListener('click', () => { VW = null; pintar(); });
 ['trCapa', 'trDesde', 'trHasta'].forEach(i => $(i).addEventListener('input', calc));

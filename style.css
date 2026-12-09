@@ -205,3 +205,4 @@ b.rojo{color:var(--rojo)}
 .g2b{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
 .conAqui{display:flex;gap:6px}.conAqui input{flex:1;min-width:0}.conAqui .aqui{flex:none;padding:0 10px;border-radius:8px;background:#eef1f3;min-height:44px}
 table.tabla{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.tabla th{text-align:left;color:var(--sub);font-weight:600;border-bottom:1px solid var(--line);padding:4px}.tabla td{padding:5px 4px;border-bottom:1px solid #f1f3f5;vertical-align:top}.tabla tr.sub td{font-weight:700;background:#f8f9fa}
+.capN{display:flex;align-items:center;gap:8px;margin-top:6px}.capN select{padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:15px;background:#fff}

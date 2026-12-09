@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.10.0';
+const VERSION = '0.10.1';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -388,7 +388,7 @@ function arrancarGps() {
 function canvas(cv) { const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1; cv.width = r.width * dpr; cv.height = r.height * dpr; const c = cv.getContext('2d'); c.scale(dpr, dpr); return [c, r.width, r.height]; }
 function dibujarActivo() {
   const t = SEC;
-  if (t === 'perfil') dibujarPerfil(); else if (t === 'seccion') dibujarSeccion(); else if (t === 'registro' || t === 'clima') window.__visor.onRegistro?.(); else if (t === 'partes') window.__visor.onPartes?.(); else if (t === 'equipo') window.__visor.onEquipo?.(); else if (t === 'capas') window.__visor.onCapas?.();
+  if (t === 'perfil') dibujarPerfil(); else if (t === 'seccion') dibujarSeccion(); else if (t === 'registro' || t === 'clima') { window.__visor.onRegistro?.(); if (t === 'registro') window.__visor.onCapas?.(); } else if (t === 'partes') window.__visor.onPartes?.(); else if (t === 'equipo') window.__visor.onEquipo?.();
 }
 function ejes(c, W, H, x0, x1, z0, z1, pad, fx, fz) {
   c.font = '11px system-ui'; c.fillStyle = '#5a6670'; c.strokeStyle = '#e6eaed'; c.lineWidth = 1;
@@ -512,14 +512,14 @@ $('fileObra2').addEventListener('change', leerArchivo);
 $('buscar').addEventListener('submit', e => { e.preventDefault(); buscar($('q').value); });
 $('btnGps').addEventListener('click', () => { if (estado.sim != null) volverGps(); else { setSeguir(!estado.seguir); if (estado.seguir && estado.gps) centrar(toLL(estado.gps.p.E, estado.gps.p.N), Math.max(map.getZoom(), 17)); } });
 $('volverGps').addEventListener('click', volverGps);
-const SECS = { datos: 'Datos del punto', perfil: 'Perfil longitudinal', seccion: 'Sección transversal', elem: 'Elementos', registro: 'Registro de obra', clima: 'Clima y lluvias', capas: 'Avance por capas', partes: 'Partes diarios', equipo: 'Personal y equipos' };
+const SECS = { datos: 'Datos del punto', perfil: 'Perfil longitudinal', seccion: 'Sección transversal', elem: 'Elementos', registro: 'Registro y avance de obra', clima: 'Clima y lluvias', partes: 'Partes diarios', equipo: 'Personal y equipos' };
 let SEC = 'datos';
 function irSeccion(t) {
   if (!SECS[t]) return; SEC = t;
   document.querySelectorAll('#nav [data-t]').forEach(x => x.classList.toggle('act', x.dataset.t === t));
   document.querySelectorAll('.tab').forEach(x => x.hidden = x.id !== 't-' + t);
   $('secTxt').textContent = SECS[t]; cerrarCajon();
-  if (['equipo', 'partes', 'registro', 'capas'].includes(t)) fijarHoja('full'); else if (HOJA.pos === 'min') fijarHoja('mid'); requestAnimationFrame(dibujarActivo);
+  if (['equipo', 'partes', 'registro'].includes(t)) fijarHoja('full'); else if (HOJA.pos === 'min') fijarHoja('mid'); requestAnimationFrame(dibujarActivo);
 }
 function abrirCajon() { $('cajon').hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => $('cajon').classList.add('abierto'))); window.__visor.onCajon?.(); }
 function cerrarCajon() { $('cajon').classList.remove('abierto'); $('cajon').hidden = true; }
