@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.11.9';
+const VERSION = '0.12.0';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -535,6 +535,7 @@ $('cajon').addEventListener('click', e => { if (e.target === $('cajon')) cerrarC
 $('nav').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) irSeccion(b.dataset.t); });
 $('cjAjustes').addEventListener('click', () => { cerrarCajon(); $('menu').hidden = false; window.__visor.onAjustes?.(); });
 $('cjInicio').addEventListener('click', () => { cerrarCajon(); $('inicio').hidden = false; window.__visor.onInicio?.(); });
+$('cjCerrar').addEventListener('click', cerrarCajon);
 $('cerrarMenu').addEventListener('click', () => $('menu').hidden = true);
 $('btnTiles').addEventListener('click', bajarTeselas);
 /* ---------- selección al tocar el mapa: estación cada 25 m o libre ---------- */

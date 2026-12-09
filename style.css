@@ -225,3 +225,5 @@ h3.rojo{color:var(--rojo)}
 #capRes{display:flex;flex-direction:column;gap:10px;margin:12px 0}
 .cbar .cbn{display:flex;justify-content:space-between;align-items:center;font-size:15px}.cbar .cbn i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
 .cbar .avb{margin:4px 0 2px}
+
+.cajon .pcab{padding-left:54px;min-height:44px}#cjCerrar{position:absolute;left:10px;top:calc(var(--st) + 8px);font-size:30px;line-height:1;padding-bottom:4px}
