@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.11.0';
+const VERSION = '0.11.1';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -509,7 +509,11 @@ async function bajarTeselas() {
 /* ---------- eventos ---------- */
 $('fileObra').addEventListener('change', leerArchivo);
 $('fileObra2').addEventListener('change', leerArchivo);
-$('buscar').addEventListener('submit', e => { e.preventDefault(); buscar($('q').value); });
+$('buscar').addEventListener('submit', e => { e.preventDefault(); buscar($('q').value); cerrarBuscar(); });
+function cerrarBuscar() { $('buscar').hidden = true; $('top').classList.remove('buscando'); }
+$('btnBuscar').addEventListener('click', () => { $('buscar').hidden = false; $('top').classList.add('buscando'); $('q').value = ''; $('q').focus(); });
+$('qCerrar').addEventListener('click', cerrarBuscar);
+$('btnCal').addEventListener('click', () => irSeccion('cal'));
 $('btnGps').addEventListener('click', () => { if (estado.sim != null) volverGps(); else { setSeguir(!estado.seguir); if (estado.seguir && estado.gps) centrar(toLL(estado.gps.p.E, estado.gps.p.N), Math.max(map.getZoom(), 17)); } });
 $('volverGps').addEventListener('click', volverGps);
 const SECS = { datos: 'Datos del punto', perfil: 'Perfil longitudinal', seccion: 'Sección transversal', elem: 'Elementos', registro: 'Registro y avance de obra', clima: 'Clima y lluvias', partes: 'Partes diarios', cal: 'Calendario', equipo: 'Personal y equipos' };

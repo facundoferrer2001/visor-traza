@@ -51,12 +51,12 @@ async function guardar() {
   const id = edit?.id || 'tarea-' + R().nuevoId('ta'), fecha = $('taFecha').value || R().hoy();
   await R().marcarElem(id, edit && $('taHecha').checked ? 'term' : (edit && !$('taHecha').checked ? 'pend' : 'pend'), fecha, $('taNota').value.trim(),
     { tipo: 'tarea', desc, resp: $('taResp').value, prog: parseProg($('taProg').value), creadaPor: edit?.creadaPor || R().usuario, borrado: false });
-  $('mTarea').hidden = true; dia = fecha; mes = fecha.slice(0, 7); await leer(); pintar(); R().avisar('Tarea guardada'); R().sincronizar();
+  $('mTarea').hidden = true; dia = fecha; mes = fecha.slice(0, 7); await leer(); pintar(); badges(); R().avisar('Tarea guardada'); R().sincronizar();
 }
 async function marcar(id) {
   const t = TA.find(x => x.id === id); if (!t || !(await R().pedirNombre())) return;
   await R().marcarElem(id, hecha(t) ? 'pend' : 'term', t.fecha, t.nota, { tipo: 'tarea', hechaEl: hecha(t) ? null : R().hoy() });
-  await leer(); pintar(); R().sincronizar();
+  await leer(); pintar(); R().sincronizar(); badges();
 }
 async function borrar() {
   if (!edit || !(await R().pedirNombre())) return;
@@ -65,9 +65,9 @@ async function borrar() {
 }
 
 /* al abrir la obra: aviso de tareas de hoy y vencidas */
+function badges() { const hoy = TA.filter(t => !hecha(t) && t.fecha === R().hoy()).length, v = vencidas().length; for (const b of [$('calBadge'), $('calBadge2')]) if (b) { b.textContent = hoy + v || ''; b.hidden = !(hoy + v); } return [hoy, v]; }
 async function avisoInicial() {
-  await leer(); const hoy = TA.filter(t => !hecha(t) && t.fecha === R().hoy()).length, v = vencidas().length;
-  const b = $('calBadge'); if (b) { b.textContent = hoy + v || ''; b.hidden = !(hoy + v); }
+  await leer(); const [hoy, v] = badges();
   if (hoy || v) setTimeout(() => R().avisar([hoy && `${hoy} tarea${hoy > 1 ? 's' : ''} para hoy`, v && `${v} vencida${v > 1 ? 's' : ''}`].filter(Boolean).join(' · ')), 1200);
 }
 
