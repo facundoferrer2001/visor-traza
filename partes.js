@@ -78,6 +78,31 @@ function nuevoParte(base) {
   if (base) { P.frente = base.frente; P.frenteNombre = base.frenteNombre; P.personal = (base.personal || []).map(x => ({ ...x })); P.equipos = (base.equipos || []).map(x => ({ ...x })); P.tareas = (base.tareas || []).map(t => ({ ...t, cant: null })); }
   abrirParte();
 }
+/* ---------- parte desde texto pegado (WhatsApp, notas): fecha, tareas con progresivas y cantidades ---------- */
+const CLAVES = [[/subrasante/i, 7], [/terrapl[eé]n/i, 9], [/estabilizado|reciclad|\bbase\b(?! de asiento)/i, 10], [/base de asiento/i, 8], [/limpieza/i, 1], [/excavaci[oó]n|desag[uü]e|cuneta/i, 2], [/gavi[oó]n/i, 16], [/colchoneta/i, 17], [/alambrad/i, 15], [/se[nñ]al/i, 11]];
+function parteDeTexto(txt) {
+  const lin = String(txt).split(/\r?\n/).map(l => l.replace(/^[\s•*·-]+/, '').trim()).filter(Boolean);
+  let fecha = R().hoy(); const tareas = [];
+  for (const l of lin) {
+    const f = l.match(/^(?:d[ií]a|fecha)?\s*:?\s*(\d{1,2})\s*[\/.-]\s*(\d{1,2})(?:\s*[\/.-]\s*(\d{2,4}))?\s*:?\s*$/i);
+    if (f) { const a = f[3] ? (f[3].length === 2 ? '20' + f[3] : f[3]) : R().hoy().slice(0, 4); fecha = `${a}-${f[2].padStart(2, '0')}-${f[1].padStart(2, '0')}`; continue; }
+    const pr = [...l.matchAll(/(\d{1,2})\s*\+\s*(\d{1,3}(?:[.,]\d+)?)/g)].map(m => +m[1] * 1000 + +m[2].replace(',', '.'));
+    const q = l.replace(/\d{1,2}\s*\+\s*\d{1,3}(?:[.,]\d+)?/g, '').match(/(\d+(?:[.,]\d+)?)\s*(viajes?|m3|m³|m2|m²|ml|tn|ton|hs|u)\b/i);
+    const it = (CLAVES.find(([re]) => re.test(l)) || [])[1] ?? null;
+    let un = q ? q[2].toLowerCase().replace('m3', 'm³').replace('m2', 'm²').replace(/^viaje$/, 'viajes') : '';
+    tareas.push({ item: q ? null : it, desc: l.replace(/^./, c => c.toUpperCase()), desde: pr[0] ?? null, hasta: pr[1] ?? null, lado: 'Ambos', cant: q ? +q[1].replace(',', '.') : null, unidad: un, obs: '' });
+  }
+  return { fecha, tareas };
+}
+function pegarParte() { $('ppTxt').value = ''; $('mPegar').hidden = false; $('ppTxt').focus(); }
+function usarPegado() {
+  const t = $('ppTxt').value.trim(); if (!t) { $('mPegar').hidden = true; return; }
+  const { fecha, tareas } = parteDeTexto(t); $('mPegar').hidden = true;
+  nuevoParte(); P.fecha = fecha; P.tareas = tareas; P.novedades = t; abrirParte();
+  $('ptTareas').querySelectorAll('.tarea').forEach(recalcular);
+  R().avisar(`${tareas.length} tarea${tareas.length === 1 ? '' : 's'} del ${R().fFecha(fecha)}: revisá y guardá`);
+}
+
 function abrirParte(id) {
   if (id) P = JSON.parse(JSON.stringify(PARTES[id])), P.id = id;
   pFotos = [...(P.fotos || [])];
@@ -191,10 +216,13 @@ function aquiProg(btn) {
 }
 
 /* ---------- eventos ---------- */
-V.onPartes = cargar; V.partes = { cargar };
+V.onPartes = cargar; V.partes = { cargar, parteDeTexto };
 const prevPull = V.onPull; V.onPull = () => { prevPull?.(); cargar(); };
 window.addEventListener('visor-listo', () => setTimeout(cargar, 300));
 $('ptNuevo').addEventListener('click', () => nuevoParte());
+$('ptPegar').addEventListener('click', pegarParte);
+$('ppListo').addEventListener('click', usarPegado);
+$('ppCancelar').addEventListener('click', () => $('mPegar').hidden = true);
 $('ptCat').addEventListener('click', () => abrirCat());
 $('ptLista').addEventListener('click', e => { const li = e.target.closest('[data-parte]'); if (li) abrirParte(li.dataset.parte); });
 $('catSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { claseCat = b.dataset.c; catEdit = null; renderCat(); } });
@@ -214,7 +242,7 @@ function recalcular(d) {
   if (!g('desc').value) g('desc').value = V.computo.corto(it.desc);
   g('unidad').value = it.un;
   const v = V.computo.auto(it.n, parseProg(g('desde').value), parseProg(g('hasta').value));
-  if (v != null && (q.value === '' || q.dataset.auto)) { q.value = (Math.round(v * (it.un === 'Ha' ? 100 : 10)) / (it.un === 'Ha' ? 100 : 10)).toString(); q.dataset.auto = '1'; }
+  if (v != null && v > 0 && (q.value === '' || q.dataset.auto)) { q.value = (Math.round(v * (it.un === 'Ha' ? 100 : 10)) / (it.un === 'Ha' ? 100 : 10)).toString(); q.dataset.auto = '1'; }
 }
 $('ptTareas').addEventListener('change', e => { const f = e.target.dataset.f, d = e.target.closest('.tarea'); if (!d) return; if (f === 'cant') delete e.target.dataset.auto; if (['item', 'desde', 'hasta'].includes(f)) recalcular(d); });
 $('ptTareas').addEventListener('input', e => { if (e.target.dataset.f === 'cant') delete e.target.dataset.auto; });

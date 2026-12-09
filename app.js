@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.9.2';
+const VERSION = '0.9.3';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -47,7 +47,7 @@ async function iniciar() {
     }).catch(() => {});
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!habia || recargando) return; recargando = true;
-      const ocupado = () => ['mParte', 'mObs', 'mElem', 'mCat', 'mNombre', 'mPE', 'mTraer', 'mImp'].some(id => !$(id).hidden);
+      const ocupado = () => ['mParte', 'mObs', 'mElem', 'mCat', 'mNombre', 'mPE', 'mTraer', 'mImp', 'mPegar'].some(id => !$(id).hidden);
       const ir = () => { if (ocupado()) return setTimeout(ir, 5000); if ($('inicio').hidden) sessionStorage.setItem('entrar', '1'); location.reload(); };
       ir();
     });

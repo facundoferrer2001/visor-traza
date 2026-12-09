@@ -68,7 +68,8 @@
     </form>
   </div>
   <div class="tab" id="t-partes" hidden>
-    <div class="botones"><button id="ptNuevo" class="ancho" type="button">Nuevo parte</button><button id="ptCat" class="ancho sec" type="button">Frentes, personal y equipos</button></div>
+    <div class="botones"><button id="ptNuevo" class="ancho" type="button">Nuevo parte</button><button id="ptPegar" class="ancho sec" type="button">Pegar parte escrito</button></div>
+    <button id="ptCat" class="ancho sec" type="button">Frentes, personal y equipos</button>
     <button id="btnAvance2" class="ancho sec" type="button">Cómputo y avance de la obra</button>
     <ul class="lista" id="ptLista"></ul>
   </div>
@@ -305,6 +306,15 @@
     <label class="ancho sec archivo">O elegir un archivo de lista (.json)<input type="file" id="impArchivo" accept=".json,application/json" hidden></label>
     <label class="chk"><input type="checkbox" id="impAsig" checked> Asignar a <b id="impObra"></b></label>
     <div class="botones"><button id="impCancelar" class="ancho sec" type="button">Cancelar</button><button id="impListo" class="ancho" type="button">Importar</button></div>
+  </div>
+</div>
+
+<div id="mPegar" class="modal" hidden>
+  <div class="caja">
+    <h2>Pegar parte escrito</h2>
+    <p class="sub">Pegá el parte como lo escribís en WhatsApp o en notas. La app toma la fecha ("Día 8/12"), arma una tarea por renglón con sus progresivas y cantidades ("13 viajes"), y te lo deja abierto para revisar antes de guardar.</p>
+    <textarea id="ppTxt" rows="9" style="width:100%;font-size:15px" placeholder="Día 8/12&#10;Se hizo cabezal alcantarilla prog 15+100&#10;Se trabajó en subrasante en prog 10+700 hasta 10+800"></textarea>
+    <div class="botones"><button id="ppCancelar" class="ancho sec" type="button">Cancelar</button><button id="ppListo" class="ancho" type="button">Armar parte</button></div>
   </div>
 </div>
 
