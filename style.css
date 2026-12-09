@@ -227,3 +227,12 @@ h3.rojo{color:var(--rojo)}
 .cbar .avb{margin:4px 0 2px}
 
 .cajon .pcab{padding-left:54px;min-height:44px}#cjCerrar{position:absolute;left:10px;top:calc(var(--st) + 8px);font-size:30px;line-height:1;padding-bottom:4px}
+
+.tarea .g2{display:grid;grid-template-columns:1fr 40px;gap:6px;margin-top:6px}
+.prop{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin:6px 0;background:#fff}
+.prop.pend{border-color:#f0b429;background:#fff9e6}
+.prop .botones.chico{display:flex;gap:8px;margin:4px 0 0}.prop .botones.chico button{flex:1;padding:8px;font-size:15px}
+.cdia.cpar{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+#dpPartes h3{margin:14px 0 4px}
+.prop .botones.chico button{border-radius:10px;background:var(--acc,#0b7285);color:#fff;font-weight:600}.prop .botones.chico button.sec{background:#eef1f3;color:var(--ink)}
+.prop>.est,.prop>.nota:last-child{align-self:flex-start}

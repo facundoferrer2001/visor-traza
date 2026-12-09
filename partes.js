@@ -33,10 +33,11 @@ async function cargar() {
 function renderLista() {
   const el = $('ptLista'); if (!el) return;
   const L = Object.entries(PARTES).sort((a, b) => b[1].fecha.localeCompare(a[1].fecha) || String(a[1].frenteNombre).localeCompare(String(b[1].frenteNombre)));
-  if (!L.length) { el.innerHTML = '<li><span class="t">Todavía no hay partes. Cargá primero los frentes, el personal y los equipos, y después tocá "Nuevo parte".</span></li>'; return; }
+  if (!L.length) { el.innerHTML = '<li><span class="t">Todavía no hay partes. Pegá el mensaje del capataz o cargalo a mano.</span></li>'; return; }
   el.innerHTML = L.slice(0, 80).map(([id, p]) => {
     const hh = (p.personal || []).reduce((s, x) => s + (+x.horas || 0), 0);
-    return `<li class="click" data-parte="${esc(id)}"><span class="d">${esc(R().fFecha(p.fecha).slice(0, 5))}</span><span class="t"><b>${esc(p.frenteNombre || 'Sin frente')}</b>${p.cerrado ? '' : ' · <span class="est ejec">Borrador</span>'}<br>${(p.personal || []).length} personas (${hh} h) · ${(p.equipos || []).length} equipos · ${(p.tareas || []).length} tareas${p.cond && p.cond !== 'Normal' ? ' · ' + esc(p.cond) : ''}${p.autor ? ' · ' + esc(p.autor) : ''}</span></li>`;
+    const pc = porConfirmar(p);
+    return `<li class="click" data-parte="${esc(id)}"><span class="d">${esc(R().fFecha(p.fecha).slice(0, 5))}</span><span class="t"><b>${esc(diaSem(p.fecha))}</b>${p.frenteNombre ? ' · ' + esc(p.frenteNombre) : ''}${pc ? ` · <span class="est ejec">${pc} por confirmar</span>` : ''}<br>${(p.personal || []).length} personas (${hh} h) · ${(p.equipos || []).length} equipos · ${(p.tareas || []).length} tareas${p.cond && p.cond !== 'Normal' ? ' · ' + esc(p.cond) : ''}${p.autor ? ' · ' + esc(p.autor) : ''}</span></li>`;
   }).join('');
 }
 
@@ -72,11 +73,15 @@ async function guardarCat() {
 
 /* ---------- parte ---------- */
 let P = null, pFotos = [];
+const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+const diaSem = f => DIAS[new Date(f + 'T12:00').getDay()] || '';
+const ultimoAntes = f => Object.values(PARTES).filter(p => p.fecha < f && ((p.personal || []).length || (p.equipos || []).length)).sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
+const porConfirmar = p => (p.tareas || []).filter(t => t.prop && t.prop.ok == null).length;
 function nuevoParte(base) {
   const fecha = R().hoy();
   P = { id: null, fecha, frente: '', frenteNombre: '', cond: 'Normal', lluvia: null, hPerdidas: null, personal: [], equipos: [], tareas: [], novedades: '', fotos: [], cerrado: false };
-  if (base) { P.frente = base.frente; P.frenteNombre = base.frenteNombre; P.personal = (base.personal || []).map(x => ({ ...x })); P.equipos = (base.equipos || []).map(x => ({ ...x })); P.tareas = (base.tareas || []).map(t => ({ ...t, cant: null })); }
-  abrirParte();
+  const prev = ultimoAntes(fecha); if (prev) { P.personal = (prev.personal || []).map(x => ({ ...x })); P.equipos = (prev.equipos || []).map(x => ({ ...x })); P.desde = prev.fecha; }
+  if (base?.abrir !== false) abrirParte();
 }
 /* ---------- parte desde texto pegado (WhatsApp, notas): fecha, tareas con progresivas y cantidades ---------- */
 /* ---------- parte desde texto pegado (WhatsApp, notas) ----------
@@ -127,14 +132,15 @@ function parteDeTexto(txt) {
     });
     for (const x of T) {
       const [a, b] = x.p.length > 1 ? [Math.min(x.p[0], x.p[1]), Math.max(x.p[0], x.p[1])] : [x.p[0] ?? null, null];
-      const t = { desc: x.s.replace(/^./, c => c.toUpperCase()), desde: a, hasta: b, lado: 'Ambos', cant: null, unidad: '', obs: '', item: null };
-      if (x.q.length) [t.cant, t.unidad] = x.q[0];
+      const t = { desc: x.s.replace(/^./, c => c.toUpperCase()), desde: a, hasta: b, lado: 'Ambos', obs: '' };
       if (x.c.capa) t.capa = x.c.capa;
       if (x.c.alc && a != null) {
         const e = V.O.elems.filter(e => e.k === 'alc' && e.tipo === 'Transversal').sort((p, q) => Math.abs(p.prog - a) - Math.abs(q.prog - a))[0];
-        if (e && Math.abs(e.prog - a) <= 40) { t.alc = { id: V.eid(e), st: x.c.alc, n: e.n }; t.obs = `Alcantarilla N° ${e.n} → ${x.c.alc === 'term' ? 'terminada' : 'en ejecución'}`; }
+        if (e && Math.abs(e.prog - a) <= 40) t.prop = { k: 'alc', id: V.eid(e), st: x.c.alc, n: e.n, prog: e.prog, ok: null };
         else t.obs = 'No hay alcantarilla transversal en esa progresiva';
       }
+      const ck = { base: 'estab', terraplen: 'terr', asiento: 'asiento', subrasante: 'subr' }[x.c.capa];
+      if (ck && a != null && b != null && b - a >= 1 && /termin|finaliz|complet|cota de proyecto/i.test(x.s)) t.prop = { k: 'tramo', capa: ck, desde: a, hasta: b, ok: null };
       dia.tareas.push(t);
     }
   }
@@ -142,34 +148,57 @@ function parteDeTexto(txt) {
 }
 function pegarParte() { $('ppTxt').value = ''; $('mPegar').hidden = false; $('ppTxt').focus(); }
 const orden = { pend: 0, ejec: 1, term: 2 };
-async function aplicarAlcantarillas(p) { // sube el estado de las alcantarillas nombradas en el parte (nunca lo baja)
-  let n = 0;
-  for (const t of p.tareas || []) if (t.alc) {
-    const cur = V.estado?.(t.alc.id) || 'pend', prevF = R().EST[t.alc.id]?.fecha;
-    if (t.alc.st === 'ejec' && cur === 'ejec' && prevF && prevF < p.fecha) t.alc.st = 'term', t.obs = `Alcantarilla N° ${t.alc.n} → terminada (segunda mitad)`; // la segunda "media" la completa
-    if (orden[t.alc.st] > orden[cur]) { await R().marcarElem(t.alc.id, t.alc.st, p.fecha, 'Parte diario ' + R().fFecha(p.fecha)); n++; }
-  }
-  if (n) V.refrescarElems(); return n;
+const NOMEST = { ejec: 'en ejecución', term: 'terminada' };
+function textoProp(pr) {
+  if (pr.k === 'alc') return `Alcantarilla N° ${pr.n} (${fp(pr.prog)}) → ${NOMEST[stAlc(pr)]}`;
+  const c = (V.tramos?.capas || []).find(c => c.k === pr.capa); return `${c ? c.n.replace(/ \(.*\)/, '') : pr.capa} ${/subr|asiento/.test(pr.capa) ? 'terminada' : 'terminado'} ${fp(pr.desde)} a ${fp(pr.hasta)}`;
+}
+function stAlc(pr) { // la segunda "media" alcantarilla la termina
+  const cur = V.estado?.(pr.id) || 'pend';
+  return pr.st === 'ejec' && cur === 'ejec' && !pr.ok ? 'term' : pr.st;
+}
+function renderProps() {
+  const L = P.tareas.map((t, i) => [t, i]).filter(([t]) => t.prop);
+  $('ptProps').innerHTML = L.length ? '<h3>Para registrar</h3>' + L.map(([t, i]) => {
+    const pr = t.prop, est = pr.ok === true ? '<span class="est term">Registrado</span>' : pr.ok === false ? '<span class="nota">Solo comentario</span>' : `<span class="botones chico"><button type="button" data-ok="${i}">✓ Registrar</button><button type="button" class="sec" data-no="${i}">✕ Solo comentario</button></span>`;
+    return `<div class="prop${pr.ok == null ? ' pend' : ''}"><b>${esc(textoProp(pr))}</b><span class="nota">${esc(t.desc)}</span>${est}</div>`;
+  }).join('') : '';
+}
+async function confirmar(i, ok) {
+  P.tareas = leerTareas(); const t = P.tareas[i]; if (!t?.prop) return;
+  if (!ok) { t.prop.ok = false; renderProps(); return; }
+  if (!(await R().pedirNombre())) return;
+  const pr = t.prop, fecha = $('ptFecha').value || P.fecha, nota = 'Parte diario ' + R().fFecha(fecha) + ': ' + t.desc;
+  if (pr.k === 'alc') {
+    const st = stAlc(pr), cur = V.estado?.(pr.id) || 'pend';
+    if (orden[st] > orden[cur]) await R().marcarElem(pr.id, st, fecha, nota);
+    pr.st = st; V.refrescarElems?.();
+  } else pr.tramo = await V.tramos.registrar(pr, fecha, nota);
+  pr.ok = true; renderProps(); R().avisar('Registrado: ' + textoProp(pr));
+  if (P.id) { leerForm(); const rec = { ...PARTES[P.id], ...P, tMod: Date.now() }; delete rec.id; await R().kPut('parte', P.id, rec); PARTES[P.id] = rec; renderLista(); }
+  R().sincronizar();
 }
 async function usarPegado() {
   const t = $('ppTxt').value.trim(); if (!t) { $('mPegar').hidden = true; return; }
   const dias = parteDeTexto(t).filter(d => d.tareas.length); $('mPegar').hidden = true;
   if (!dias.length) { R().avisar('No encontré tareas en el texto'); return; }
   if (dias.length === 1) {
-    const d = dias[0]; nuevoParte(); P.fecha = d.fecha; P.tareas = d.tareas; P.novedades = d.texto.join('\n'); abrirParte();
-    $('ptTareas').querySelectorAll('.tarea').forEach(recalcular);
-    R().avisar(`${d.tareas.length} tarea${d.tareas.length === 1 ? '' : 's'} del ${R().fFecha(d.fecha)}: revisá y guardá`); return;
+    const d = dias[0], id = `${d.fecha}-general`;
+    if (PARTES[id]) { abrirParte(id); P.tareas.push(...d.tareas); P.novedades = [P.novedades, d.texto.join('\n')].filter(Boolean).join('\n'); renderTareas(); renderProps(); $('ptNov').value = P.novedades; }
+    else { nuevoParte({ abrir: false }); P.fecha = d.fecha; P.tareas = d.tareas; P.novedades = d.texto.join('\n'); const prev = ultimoAntes(d.fecha); P.personal = (prev?.personal || []).map(x => ({ ...x })); P.equipos = (prev?.equipos || []).map(x => ({ ...x })); P.desde = prev?.fecha; abrirParte(); }
+    const n = d.tareas.filter(x => x.prop).length;
+    R().avisar(`${d.tareas.length} tarea${d.tareas.length === 1 ? '' : 's'} del ${R().fFecha(d.fecha)}${n ? ` · ${n} para registrar` : ''}: revisá y guardá`); return;
   }
-  // varios días: se guardan como borradores, uno por día
+  // varios días: se guarda un parte por día (o se suman al que ya existe); las propuestas quedan para confirmar en cada uno
   if (!(await R().pedirNombre())) return;
-  let creados = 0, salt = 0;
+  let creados = 0, sum = 0, props = 0;
   for (const d of dias) {
-    let id = `${d.fecha}-general`; if (PARTES[id]) { salt++; id = `${d.fecha}-whatsapp`; if (PARTES[id]) continue; }
-    const tareas = d.tareas;
-    const rec = { fecha: d.fecha, frente: '', frenteNombre: '', cond: 'Normal', lluvia: null, hPerdidas: null, personal: [], equipos: [], tareas, novedades: d.texto.join('\n'), fotos: [], cerrado: false, autor: R().usuario, editadoPor: R().usuario, t: Date.now(), tMod: Date.now() };
-    await R().kPut('parte', id, rec); PARTES[id] = rec; await aplicarAlcantarillas(rec); creados++;
+    const id = `${d.fecha}-general`, ya = PARTES[id], prev = ultimoAntes(d.fecha);
+    const rec = ya ? { ...ya, tareas: [...(ya.tareas || []), ...d.tareas], novedades: [ya.novedades, d.texto.join('\n')].filter(Boolean).join('\n'), editadoPor: R().usuario, tMod: Date.now() }
+      : { fecha: d.fecha, frente: '', frenteNombre: '', cond: 'Normal', lluvia: R().lluvias?.[d.fecha]?.mm ?? null, hPerdidas: null, personal: (prev?.personal || []).map(x => ({ ...x })), equipos: (prev?.equipos || []).map(x => ({ ...x })), tareas: d.tareas, novedades: d.texto.join('\n'), fotos: [], autor: R().usuario, editadoPor: R().usuario, t: Date.now(), tMod: Date.now() };
+    await R().kPut('parte', id, rec); PARTES[id] = rec; ya ? sum++ : creados++; props += d.tareas.filter(x => x.prop).length;
   }
-  renderLista(); R().sincronizar(); R().avisar(`${creados} partes cargados como borrador${salt ? ' (algunos días ya tenían parte: se agregaron aparte)' : ''}`);
+  renderLista(); R().sincronizar(); R().avisar(`${creados} partes nuevos${sum ? `, ${sum} sumados a partes existentes` : ''}${props ? `. ${props} cosas para registrar: abrí cada parte para confirmarlas` : ''}`);
 }
 
 function abrirParte(id) {
@@ -182,8 +211,9 @@ function abrirParte(id) {
   $('ptCond').innerHTML = COND.map(c => `<option>${esc(c)}</option>`).join(''); $('ptCond').value = P.cond || 'Normal';
   $('ptLluvia').value = P.lluvia ?? ''; $('ptHPerd').value = P.hPerdidas ?? '';
   $('ptNov').value = P.novedades || '';
-  $('ptCopiar').hidden = !!P.id; $('ptBorrar').hidden = !P.id;
-  climaParte(); renderPers(); renderEq(); renderTareas();
+  $('ptBorrar').hidden = !P.id;
+  $('ptPersNota').textContent = !P.id && P.desde ? `Vienen los del parte del ${R().fFecha(P.desde)}: destildá los que faltaron.` : '';
+  climaParte(); renderPers(); renderEq(); renderTareas(); renderProps();
   R().pintarFotos($('ptFotos'), pFotos, quitarFoto);
   $('mParte').hidden = false; $('mParte').scrollTop = 0;
 }
@@ -220,34 +250,31 @@ function leerChecks(cont, lista, clase) {
 function renderTareas() {
   const hist = [...new Set(Object.values(PARTES).flatMap(p => (p.tareas || []).map(t => t.desc)).filter(Boolean))].slice(0, 60);
   $('ptTareasDL').innerHTML = hist.map(t => `<option value="${esc(t)}">`).join('');
-  const its = V.computo?.items() || [];
   $('ptTareas').innerHTML = P.tareas.map((t, i) => `<div class="tarea" data-i="${i}">
-    ${its.length ? `<select data-f="item" aria-label="Ítem del cómputo"><option value="">Ítem del cómputo (opcional)</option>${its.map(it => `<option value="${it.n}" ${+t.item === it.n ? 'selected' : ''}>${it.n}. ${esc(V.computo.corto(it.desc))} (${esc(it.un)})</option>`).join('')}</select>` : ''}
-    <input data-f="desc" list="ptTareasDL" value="${esc(t.desc || '')}" placeholder="Tarea (ej.: Terraplén, Alcantarilla N° 12)">
+    <input data-f="desc" list="ptTareasDL" value="${esc(t.desc || '')}" placeholder="Qué se hizo (ej.: subrasante y piedra)">
     <div class="g4"><input data-f="desde" inputmode="decimal" value="${esc(fp(t.desde))}" placeholder="Desde"><input data-f="hasta" inputmode="decimal" value="${esc(fp(t.hasta))}" placeholder="Hasta"><select data-f="lado">${['Ambos', 'Izq', 'Der', 'Eje'].map(o => `<option ${t.lado === o ? 'selected' : ''}>${o}</option>`).join('')}</select><button type="button" class="aqui" title="Usar mi progresiva">aquí</button></div>
-    <div class="g4"><input data-f="cant" inputmode="decimal" value="${esc(t.cant ?? '')}" placeholder="Cantidad" ${t.auto ? 'data-auto="1"' : ''}><input data-f="unidad" list="ptUniDL" value="${esc(t.unidad || '')}" placeholder="Unidad"><input data-f="obs" value="${esc(t.obs || '')}" placeholder="Obs."><button type="button" class="quitar" aria-label="Quitar tarea">×</button></div></div>`).join('') || '<p class="nota">Sin tareas cargadas.</p>';
-  $('ptUniDL').innerHTML = UNIDADES.map(u => `<option value="${u}">`).join('');
+    <div class="g2"><input data-f="obs" value="${esc(t.obs || '')}" placeholder="Comentario"><button type="button" class="quitar" aria-label="Quitar tarea">×</button></div></div>`).join('') || '<p class="nota">Sin tareas cargadas.</p>';
 }
 function leerTareas() {
-  return [...$('ptTareas').querySelectorAll('.tarea')].map(d => ({ ...(P.tareas[+d.dataset.i] || {}), ...leer1(d) })).filter(t => t.desc || t.cant != null || t.item);
+  return [...$('ptTareas').querySelectorAll('.tarea')].map(d => ({ ...(P.tareas[+d.dataset.i] || {}), ...leer1(d) })).filter(t => t.desc || t.prop);
 }
-function leer1(d) { return (d => { const g = f => d.querySelector(`[data-f=${f}]`).value.trim(); const it = d.querySelector('[data-f=item]'); return { item: it && it.value ? +it.value : null, desc: g('desc'), desde: parseProg(g('desde')), hasta: parseProg(g('hasta')), lado: g('lado'), cant: num(g('cant')), auto: !!d.querySelector('[data-f=cant]').dataset.auto, unidad: g('unidad'), obs: g('obs') }; })(d); }
+function leer1(d) { const g = f => d.querySelector(`[data-f=${f}]`).value.trim(); return { desc: g('desc'), desde: parseProg(g('desde')), hasta: parseProg(g('hasta')), lado: g('lado'), obs: g('obs') }; }
 function leerForm() {
   P.fecha = $('ptFecha').value || R().hoy(); P.frente = $('ptFrente').value; P.frenteNombre = P.frente ? (CAT[P.frente]?.nombre || P.frenteNombre) : '';
   P.cond = $('ptCond').value; P.lluvia = num($('ptLluvia').value); P.hPerdidas = num($('ptHPerd').value);
   P.personal = leerChecks($('ptPers'), P.personal, 'pers'); P.equipos = leerChecks($('ptEq'), P.equipos, 'eq'); P.tareas = leerTareas();
   P.novedades = $('ptNov').value.trim(); P.fotos = pFotos;
 }
-async function guardarParte(cerrar) {
+async function guardarParte() {
   leerForm(); if (!(await R().pedirNombre())) return;
   const id = P.id || `${P.fecha}-${P.frente || 'general'}`;
-  if (!P.id && PARTES[id]) { R().avisar('Ya hay un parte de ese día para ese frente. Abrilo desde la lista.'); return; }
+  if (!P.id && PARTES[id]) { R().avisar('Ya hay un parte de ese día: abrilo desde la lista.'); return; }
   const prev = PARTES[id];
-  const rec = { ...P, id: undefined, cerrado: cerrar || P.cerrado, autor: prev?.autor || R().usuario, editadoPor: R().usuario, t: prev?.t || Date.now(), tMod: Date.now() };
+  const rec = { ...P, id: undefined, autor: prev?.autor || R().usuario, editadoPor: R().usuario, t: prev?.t || Date.now(), tMod: Date.now() };
   delete rec.id;
-  await R().kPut('parte', id, rec); PARTES[id] = rec; P.id = id; await aplicarAlcantarillas(rec);
+  await R().kPut('parte', id, rec); PARTES[id] = rec; P.id = id;
   (prev?.fotos || []).filter(f => !pFotos.includes(f)).forEach(f => V.dbDel('fotos', f));
-  $('mParte').hidden = true; renderLista(); R().sincronizar(); R().avisar(cerrar ? 'Parte cerrado' : 'Parte guardado');
+  $('mParte').hidden = true; renderLista(); R().sincronizar(); const pc = porConfirmar(rec); R().avisar(pc ? `Parte guardado · quedan ${pc} para registrar` : 'Parte guardado');
 }
 async function borrarParte() {
   const b = $('ptBorrar'); if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Tocá de nuevo para borrar'; return; }
@@ -268,7 +295,7 @@ function resumen(p) {
   L.push(`Condición: ${p.cond}${p.lluvia != null ? ` · lluvia ${p.lluvia} mm` : ''}${p.hPerdidas ? ` · ${p.hPerdidas} h perdidas` : ''}`);
   L.push(`Personal: ${p.personal.length} (${hh} h)`);
   if (p.equipos.length) L.push(`Equipos: ${p.equipos.map(e => `${e.interno}${e.horas ? ' ' + e.horas + ' h' : ''}${e.estado !== 'Operativo' ? ' (' + e.estado.toLowerCase() + ')' : ''}`).join(', ')}`);
-  if (p.tareas.length) { L.push('', '*Tareas*'); p.tareas.forEach(t => L.push(`• ${t.item ? '(ít. ' + t.item + ') ' : ''}${t.desc}${t.desde != null ? ' ' + fp(t.desde) + (t.hasta != null ? ' a ' + fp(t.hasta) : '') : ''}${t.lado && t.lado !== 'Ambos' ? ' ' + t.lado.toLowerCase() : ''}${t.cant != null ? ': ' + t.cant + ' ' + (t.unidad || '') : ''}${t.obs ? ' (' + t.obs + ')' : ''}`)); }
+  if (p.tareas.length) { L.push('', '*Tareas*'); p.tareas.forEach(t => L.push(`• ${t.desc}${t.desde != null ? ' ' + fp(t.desde) + (t.hasta != null ? ' a ' + fp(t.hasta) : '') : ''}${t.lado && t.lado !== 'Ambos' ? ' ' + t.lado.toLowerCase() : ''}${t.obs ? ' (' + t.obs + ')' : ''}${t.prop?.ok ? ' ✓ ' + textoProp(t.prop) : ''}`)); }
   if (p.novedades) L.push('', '*Novedades*', p.novedades);
   L.push('', `Cargó: ${p.autor || R().usuario || ''}`);
   return L.join('\n');
@@ -286,7 +313,15 @@ function aquiProg(btn) {
 }
 
 /* ---------- eventos ---------- */
-V.onPartes = cargar; V.partes = { cargar, parteDeTexto };
+V.onPartes = cargar; V.partes = { cargar, parteDeTexto, abrir: id => { V.irSeccion?.('partes'); abrirParte(id); }, delDia: f => Object.entries(PARTES).filter(([, p]) => p.fecha === f) };
+/* en Datos del punto: partes que mencionan esta progresiva (±50 m) */
+let ultS = null;
+V.onPunto = r => {
+  const el = $('dpPartes'); if (!el || r?.s == null) return; if (ultS != null && Math.abs(r.s - ultS) < 10 && el.dataset.n == Object.keys(PARTES).length) return;
+  ultS = r.s; el.dataset.n = Object.keys(PARTES).length; const s = r.s;
+  const L = Object.entries(PARTES).map(([id, p]) => [id, p, (p.tareas || []).filter(t => t.desde != null && s >= Math.min(t.desde, t.hasta ?? t.desde) - 50 && s <= Math.max(t.desde, t.hasta ?? t.desde) + 50)]).filter(x => x[2].length).sort((a, b) => b[1].fecha.localeCompare(a[1].fecha));
+  el.innerHTML = L.length ? `<h3>Partes en esta progresiva</h3><ul class="lista">${L.slice(0, 5).map(([id, p, T]) => `<li class="click" data-parte="${esc(id)}"><span class="d">${esc(R().fFecha(p.fecha).slice(0, 5))}</span><span class="t">${T.map(t => esc(t.desc)).join(' · ')}</span></li>`).join('')}</ul>${L.length > 5 ? `<p class="nota">y ${L.length - 5} más</p>` : ''}` : '';
+};
 const prevPull = V.onPull; V.onPull = () => { prevPull?.(); cargar(); };
 window.addEventListener('visor-listo', () => setTimeout(cargar, 300));
 $('ptNuevo').addEventListener('click', () => nuevoParte());
@@ -294,6 +329,7 @@ $('ptPegar').addEventListener('click', pegarParte);
 $('ppListo').addEventListener('click', usarPegado);
 $('ppCancelar').addEventListener('click', () => $('mPegar').hidden = true);
 $('ptCat').addEventListener('click', () => abrirCat());
+$('dpPartes')?.addEventListener('click', e => { const li = e.target.closest('[data-parte]'); if (li) V.partes.abrir(li.dataset.parte); });
 $('ptLista').addEventListener('click', e => { const li = e.target.closest('[data-parte]'); if (li) abrirParte(li.dataset.parte); });
 $('catSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { claseCat = b.dataset.c; catEdit = null; renderCat(); } });
 $('catLista').addEventListener('click', e => { const li = e.target.closest('[data-cat]'); if (li) { catEdit = li.dataset.cat; formCat(); $('catForm').scrollIntoView({ behavior: 'smooth' }); } });
@@ -306,21 +342,11 @@ $('ptEq').addEventListener('change', e => { if (e.target.matches('input[type=che
 $('ptTodosPers').addEventListener('click', () => { $('ptPers').querySelectorAll('input[type=checkbox]').forEach(c => { if (!c.checked) { c.checked = true; const h = $('ptPers').querySelector(`input[data-h="${CSS.escape(c.dataset.id)}"]`); if (!h.value) h.value = 9; } }); P.personal = leerChecks($('ptPers'), P.personal, 'pers'); renderPers(); });
 $('ptAddTarea').addEventListener('click', () => { P.tareas = leerTareas(); P.tareas.push({ desc: '', lado: 'Ambos' }); renderTareas(); $('ptTareas').lastElementChild?.querySelector('input')?.focus(); });
 $('ptTareas').addEventListener('click', e => { if (e.target.classList.contains('quitar')) { e.target.closest('.tarea').remove(); P.tareas = leerTareas(); renderTareas(); } else if (e.target.classList.contains('aqui')) aquiProg(e.target); });
-function recalcular(d) {
-  const sel = d.querySelector('[data-f=item]'); if (!sel || !sel.value) return;
-  const it = V.computo.item(sel.value), q = d.querySelector('[data-f=cant]'), g = f => d.querySelector(`[data-f=${f}]`);
-  if (!g('desc').value) g('desc').value = V.computo.corto(it.desc);
-  g('unidad').value = it.un;
-  const v = V.computo.auto(it.n, parseProg(g('desde').value), parseProg(g('hasta').value));
-  if (v != null && v > 0 && (q.value === '' || q.dataset.auto)) { q.value = (Math.round(v * (it.un === 'Ha' ? 100 : 10)) / (it.un === 'Ha' ? 100 : 10)).toString(); q.dataset.auto = '1'; }
-}
-$('ptTareas').addEventListener('change', e => { const f = e.target.dataset.f, d = e.target.closest('.tarea'); if (!d) return; if (f === 'cant') delete e.target.dataset.auto; if (['item', 'desde', 'hasta'].includes(f)) recalcular(d); });
-$('ptTareas').addEventListener('input', e => { if (e.target.dataset.f === 'cant') delete e.target.dataset.auto; });
+function recalcular() {}
 $('ptFile').addEventListener('change', async e => { const ids = await R().guardarFotos(e.target.files); pFotos.push(...ids); R().pintarFotos($('ptFotos'), pFotos, quitarFoto); e.target.value = ''; });
-$('ptGuardar').addEventListener('click', () => guardarParte(false));
-$('ptCerrarParte').addEventListener('click', () => guardarParte(true));
+$('ptGuardar').addEventListener('click', () => guardarParte());
+$('ptProps').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.ok != null) confirmar(+b.dataset.ok, true); else if (b.dataset.no != null) confirmar(+b.dataset.no, false); });
 $('ptCancelar').addEventListener('click', () => { $('mParte').hidden = true; });
-$('ptCopiar').addEventListener('click', copiarAnterior);
 $('ptCompartir').addEventListener('click', compartir);
 $('ptBorrar').addEventListener('click', borrarParte);
 }

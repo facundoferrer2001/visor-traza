@@ -242,7 +242,13 @@ async function cantidadesDesde(fechaBase) {
 }
 
 async function refrescar() { await leer(); if (!$('t-registro').hidden) pintar(); dibujarMapa(); }
-V.tramos = { refrescar, cantidadesDesde, abrir };
+async function registrar(f, fecha, nota) { // desde el parte diario, cuando se confirma la propuesta
+  if (!CAPA[f.capa] || f.desde == null || f.hasta == null) return null;
+  const id = 'tramo-' + R().nuevoId('t'), q = cantidad(f), it = V.computo?.item(CAPA[f.capa].item);
+  await R().marcarElem(id, 'term', fecha, nota || '', { tipo: 'tramo', capa: f.capa, nro: '', desde: f.desde, hasta: f.hasta, capaNom: CAPA[f.capa].n, prog: f.desde, cant: q, un: it?.un || '', item: CAPA[f.capa].item, fotos: [], borrado: false });
+  await refrescar(); return id;
+}
+V.tramos = { refrescar, cantidadesDesde, abrir, registrar, capas: CAPAS, etapaDe };
 V.onCapas = async () => { await leer(); VW = null; pintar(); };
 window.addEventListener('visor-listo', () => setTimeout(refrescar, 400));
 const prevPull = V.onPull; V.onPull = () => { prevPull?.(); refrescar(); };

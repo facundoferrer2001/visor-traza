@@ -45,6 +45,7 @@
   <div class="secFila"><button id="secVolver" class="volver" type="button" aria-label="Volver" hidden>‹</button><button id="secBtn" class="secbtn" type="button" aria-label="Cambiar de sección"><span id="secTxt">Datos del punto</span><span class="flecha">▾</span></button></div>
   <div class="tab" id="t-datos">
     <div class="gridd" id="fDatos"></div>
+    <div id="dpPartes"></div>
   </div>
   <div class="tab" id="t-perfil" hidden>
     <div class="fig"><canvas id="cvPerfil"></canvas>
@@ -79,8 +80,10 @@
     </form>
   </div>
   <div class="tab" id="t-partes" hidden>
-    <div class="botones"><button id="ptNuevo" class="ancho" type="button">Nuevo parte</button><button id="ptPegar" class="ancho sec" type="button">Pegar parte escrito</button></div>
-    <button id="ptCat" class="ancho sec" type="button">Frentes, personal y equipos</button>
+    <button id="ptPegar" class="ancho" type="button">Pegar parte del capataz</button>
+    <p class="nota">Copiá el mensaje de WhatsApp (uno o varios días) y pegalo. Lo que diga "terminado" o las alcantarillas te las propone para registrar.</p>
+    <button id="ptNuevo" class="ancho sec" type="button">Cargar a mano</button>
+    <button id="ptCat" class="ancho sec" type="button" hidden>Frentes, personal y equipos</button>
     <button id="btnAvance2" class="ancho sec" type="button">Cómputo y avance de la obra</button>
     <ul class="lista" id="ptLista"></ul>
   </div>
@@ -270,26 +273,28 @@
     <h2 id="ptTit">Nuevo parte diario</h2>
     <div class="fila2">
       <label class="lbl">Fecha <input type="date" id="ptFecha"></label>
-      <label class="lbl">Frente <select id="ptFrente"></select></label>
+      <label class="lbl" hidden>Frente <select id="ptFrente"></select></label>
     </div>
     <p class="nota" id="ptClima"></p>
     <div class="fila2">
       <label class="lbl">Condición <select id="ptCond"></select></label>
       <div class="fila2"><label class="lbl">Lluvia mm <input id="ptLluvia" inputmode="decimal"></label><label class="lbl">h perdidas <input id="ptHPerd" inputmode="decimal"></label></div>
     </div>
+    <div id="ptProps"></div>
     <h3 class="conbtn">Personal <span class="nota" id="ptPersN"></span> <button type="button" id="ptTodosPers">Marcar todos</button></h3>
+    <p class="nota" id="ptPersNota"></p>
     <div id="ptPers" class="chklist"></div>
     <h3 class="conbtn">Equipos <span class="nota" id="ptEqN"></span></h3>
     <div id="ptEq" class="chklist"></div>
-    <button type="button" id="ptCerrarCat" class="linkbtn">Agregar o editar frentes, personal y equipos</button>
-    <h3 class="conbtn">Tareas <button type="button" id="ptAddTarea">+ Agregar tarea</button></h3>
+    <button type="button" id="ptCerrarCat" class="linkbtn" hidden>Agregar o editar frentes, personal y equipos</button>
+    <h3 class="conbtn">Tareas del día <button type="button" id="ptAddTarea">+ Agregar</button></h3>
+    <p class="nota">Quedan como registro. Lo que se mide son los tramos terminados y los estados del mapa.</p>
     <div id="ptTareas"></div>
     <datalist id="ptTareasDL"></datalist><datalist id="ptUniDL"></datalist>
     <label class="lbl">Novedades <textarea id="ptNov" rows="3" placeholder="Inspección, interferencias, faltantes, accidentes…"></textarea></label>
     <div class="fotos" id="ptFotos"></div>
     <label class="ancho file sec">Agregar fotos<input type="file" id="ptFile" accept="image/*" multiple></label>
-    <div class="botones"><button id="ptGuardar" class="ancho sec" type="button">Guardar borrador</button><button id="ptCerrarParte" class="ancho" type="button">Cerrar parte</button></div>
-    <div class="botones"><button id="ptCompartir" class="ancho sec" type="button">Compartir resumen</button><button id="ptCopiar" class="ancho sec" type="button">Copiar día anterior</button></div>
+    <div class="botones"><button id="ptGuardar" class="ancho" type="button">Guardar</button><button id="ptCompartir" class="ancho sec" type="button">Compartir por WhatsApp</button></div>
     <div class="botones"><button id="ptCancelar" class="ancho sec" type="button">Cancelar</button><button id="ptBorrar" class="ancho peligro" type="button" hidden>Borrar</button></div>
   </div>
 </div>

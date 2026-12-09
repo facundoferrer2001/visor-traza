@@ -1,6 +1,6 @@
 /* Visor de traza — etapa 1 (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.12.0';
+const VERSION = '0.13.0';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -226,6 +226,7 @@ function render(p) {
     dato('Fondo cuneta izq.', cunTxt(r.cunI, ci)) +
     dato('Fondo cuneta der.', cunTxt(r.cunD, cd)) +
     dato('Pendiente rasante', r.pend == null ? '—' : (r.pend > 0 ? '+' : '') + f2(r.pend), '%');
+  window.__visor.onPunto?.(r);
   // marcador
   const ll = toLL(p.E, p.N);
   if (estado.sim != null) { viewMk.setLatLng(ll).addTo(map); } else if (map.hasLayer(viewMk)) map.removeLayer(viewMk);
