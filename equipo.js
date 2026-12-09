@@ -5,7 +5,7 @@ const R = () => V.reg;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fh = h => (Math.round(h * 10) / 10).toLocaleString('es-AR') + ' h';
-const ESTADOS_EQ = ['Operativo', 'En reparación', 'Fuera de servicio'];
+const ESTADOS_EQ = ['Operativo', 'Poco uso', 'En reparación', 'Fuera de servicio'];
 
 const CAMPOS = {
   pers: [
@@ -27,9 +27,17 @@ const CAMPOS = {
     ['prop', 'Propio o alquilado', 'sel:Propio|Alquilado', ''],
     ['proveedor', 'Proveedor (si es alquilado)', 'text', ''],
     ['estadoEq', 'Estado', 'sel:' + ESTADOS_EQ.join('|'), ''],
-    ['horometro', 'Horómetro / km', 'num', ''],
-    ['vencSeguro', 'Vencimiento del seguro', 'date', ''],
+    ['chofer', 'Chofer / operador habitual', 'text', ''],
+    ['combustible', 'Combustible', 'sel:Gasoil|Nafta|—', ''],
+    ['unidad', 'Mide en', 'sel:HS|KM', ''],
+    ['horometro', 'Horómetro / km actual', 'num', ''],
+    ['srvUlt', 'Último service (hs/km)', 'num', ''],
+    ['srvFecha', 'Fecha último service', 'date', ''],
+    ['srvInt', 'Intervalo de service', 'num', '250 hs · 10.000 / 15.000 km'],
+    ['ultCarga', 'Última carga de combustible', 'date', ''],
     ['vencVTV', 'Vencimiento VTV / RTO', 'date', ''],
+    ['vtvObs', 'Observación VTV', 'text', 'Condicional, sin VTV…'],
+    ['vencSeguro', 'Vencimiento del seguro', 'date', ''],
     ['obra', 'Obra asignada', 'obra', ''],
     ['notas', 'Notas', 'area', 'Servicios, roturas, chofer habitual…'],
   ],
@@ -56,8 +64,20 @@ function venc(f) {
   return d < 0 ? { c: 'vencido', t: 'vencido' } : d <= 30 ? { c: 'pronto', t: `vence en ${d} día${d === 1 ? '' : 's'}` } : null;
 }
 function alertas(c) {
-  const a = []; for (const [k, n] of [['vencSeguro', 'Seguro'], ['vencVTV', 'VTV']]) { const v = venc(c[k]); if (v) a.push({ ...v, t: `${n} ${v.t}` }); }
+  const a = [], s = servicio(c); if (s?.c) a.push(s);
+  for (const [k, n] of [['vencVTV', 'VTV'], ['vencSeguro', 'Seguro']]) { const v = venc(c[k]); if (v) a.push({ ...v, t: `${n} ${v.t}` }); }
+  if (c.vtvObs && !/^al d[ií]a/i.test(c.vtvObs)) a.push({ c: 'pronto', t: 'VTV: ' + c.vtvObs.split(':')[0] });
   return a;
+}
+/* service por horas o km: próximo = último + intervalo; aviso con 50 hs o 1.000 km */
+const nf = v => Math.round(+v).toLocaleString('es-AR');
+function servicio(c) {
+  const int = +c.srvInt, act = +c.horometro, km = c.unidad === 'KM', u = km ? 'km' : 'hs';
+  if (!int || c.estadoEq === 'Fuera de servicio') return null;
+  if (c.srvUlt === undefined || c.srvUlt === '' || isNaN(+c.srvUlt)) return { c: 'pronto', t: 'Falta cargar el último service', prox: null };
+  const prox = +c.srvUlt + int; if (!act) return { prox, u };
+  const f = prox - act;
+  return { prox, u, falta: f, c: f < 0 ? 'vencido' : f <= (km ? 1000 : 50) ? 'pronto' : '', t: f < 0 ? `Service vencido hace ${nf(-f)} ${u}` : `Service en ${nf(f)} ${u}` };
 }
 const nombre = c => clase === 'eq' || c.clase === 'eq' ? `${c.interno || ''} ${c.desc || ''}`.trim() : c.nombre || '';
 
@@ -75,7 +95,7 @@ function pintar() {
     .sort((a, b) => (a[1].activo === false) - (b[1].activo === false) || nombre(a[1]).localeCompare(nombre(b[1])));
   const act = todos.filter(([, c]) => c.activo !== false), hm = act.reduce((s, [id]) => s + (USO[id]?.mes || 0), 0);
   const extra = clase === 'eq'
-    ? [['En reparación o fuera de servicio', act.filter(([, c]) => c.estadoEq && c.estadoEq !== 'Operativo').length], ['Vencimientos a revisar', act.filter(([, c]) => alertas(c).length).length]]
+    ? [['Service vencido', act.filter(([, c]) => servicio(c)?.c === 'vencido').length], ['VTV o seguro a revisar', act.filter(([, c]) => alertas(c).some(a => /VTV|Seguro/.test(a.t))).length]]
     : ambito === 'base' ? [['Asignadas a esta obra', act.filter(([, c]) => enObra(c)).length]] : [];
   $('eqResumen').innerHTML = [[clase === 'eq' ? 'Equipos activos' : 'Personas activas', act.length], [(clase === 'eq' ? 'Horas equipo' : 'Horas hombre') + ' este mes', fh(hm)], ...extra]
     .map(([l, v]) => `<div><span class="nota">${esc(l)}</span><b>${esc(v)}</b></div>`).join('');
@@ -83,8 +103,8 @@ function pintar() {
   $('eqNuevo').textContent = ambito === 'obra' ? (clase === 'eq' ? '+ Traer equipos de la base' : '+ Traer personal de la base') : clase === 'eq' ? '+ Agregar equipo a la base' : '+ Agregar persona a la base';
   $('eqLista').innerHTML = L.map(([id, c]) => {
     const u = USO[id], al = clase === 'eq' ? alertas(c) : [];
-    const sub = clase === 'eq' ? [c.marca, c.prop, c.obra].filter(Boolean).join(' · ') : [c.funcion, c.empresa, c.obra].filter(Boolean).join(' · ');
-    const est = clase === 'eq' && c.estadoEq && c.estadoEq !== 'Operativo' ? `<span class="chip ${c.estadoEq === 'En reparación' ? 'pronto' : 'vencido'}">${esc(c.estadoEq)}</span>` : '';
+    const sub = clase === 'eq' ? [c.marca, c.chofer, ambito === 'base' && c.obra].filter(Boolean).join(' · ') : [c.funcion, c.empresa, ambito === 'base' && c.obra].filter(Boolean).join(' · ');
+    const est = clase === 'eq' && c.estadoEq && c.estadoEq !== 'Operativo' ? `<span class="chip ${({ 'En reparación': 'pronto', 'Poco uso': 'gris' })[c.estadoEq] || 'vencido'}">${esc(c.estadoEq)}</span>` : '';
     return `<li class="click pe${c.activo === false ? ' inactivo' : ''}" data-pe="${esc(id)}">
       <span class="peIc ${clase}">${esc(clase === 'eq' ? (c.interno || '?').slice(0, 6) : (c.nombre || '?').split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase())}</span>
       <span class="t"><b>${esc(clase === 'eq' ? c.desc || c.interno : c.nombre)}</b>${c.activo === false ? ' <span class="nota">(inactivo)</span>' : ''} ${est}<br>
@@ -108,11 +128,11 @@ function abrir(id) {
   }).join('');
   $('peActivoFila').hidden = !id; $('peActivo').checked = c.activo !== false;
   $('peQuitar').hidden = !(id && enObra(c)); $('peQuitar').textContent = 'Quitar de ' + (V.O?.nombre || 'la obra');
-  const u = id && USO[id];
-  $('peUso').innerHTML = !id ? '' : u ? `<h4>Horas en los partes</h4>
+  const u = id && USO[id], s = id && cl === 'eq' && servicio(c);
+  $('peUso').innerHTML = (s && s.prox ? `<h4>Service</h4><div class="kpi"><div><span class="nota">Próximo service</span><b>${nf(s.prox)} ${s.u}</b></div><div><span class="nota">${s.falta < 0 ? 'Pasado por' : 'Faltan'}</span><b class="${s.c === 'vencido' ? 'rojo' : ''}">${s.falta === undefined ? '—' : nf(Math.abs(s.falta)) + ' ' + s.u}</b></div></div>` : '') + (!id ? '' : u ? `<h4>Horas en los partes</h4>
     <div class="kpi"><div><span class="nota">Este mes</span><b>${fh(u.mes)}</b></div><div><span class="nota">Total</span><b>${fh(u.total)}</b></div><div><span class="nota">Días trabajados</span><b>${u.dias.size}</b></div></div>
     <ul class="lista chica">${u.hist.slice(0, 10).map(h => `<li><span class="d">${esc(R().fFecha(h.fecha))}</span><span class="t">${esc(fh(h.h))} · ${esc(h.frente || 'sin frente')}${h.obra !== V.O?.nombre ? ' · ' + esc(h.obra) : ''}${h.estado && h.estado !== 'Operativo' ? ' · ' + esc(h.estado) : ''}</span></li>`).join('')}</ul>`
-    : '<p class="nota">Todavía no aparece en ningún parte diario.</p>';
+    : '<p class="nota">Todavía no aparece en ningún parte diario.</p>');
   $('mPE').hidden = false;
 }
 async function guardar() {
@@ -130,6 +150,22 @@ function abrirImp() {
   $('impTit').textContent = clase === 'eq' ? 'Importar equipos' : 'Importar personal';
   $('impTxt').placeholder = clase === 'eq' ? 'Una línea por equipo:\nInterno; Descripción; Marca y modelo; Patente\nMN-12; Motoniveladora; CAT 140K; AB123CD' : 'Una línea por persona:\nApellido y nombre; Función\nRodriguez Rodrigo; Chofer batea';
   $('impObra').textContent = V.O?.nombre || 'esta obra'; $('impAsig').checked = true; $('mImp').hidden = false;
+}
+async function importarArchivo(f) {
+  let L; try { L = JSON.parse(await f.text()); } catch { R().avisar('El archivo no es una lista válida'); return; }
+  if (!Array.isArray(L)) { R().avisar('El archivo no es una lista válida'); return; }
+  if (!(await R().pedirNombre())) return;
+  const key = c => (c.clase === 'eq' ? c.interno || c.desc : c.nombre || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const ya = new Map(Object.entries(EMP).map(([id, c]) => [c.clase + '|' + key(c), id]));
+  const asig = $('impAsig').checked; let nuevos = 0, act = 0;
+  for (const v of L) {
+    if (!v || !['eq', 'pers'].includes(v.clase) || !key(v)) continue;
+    const id = ya.get(v.clase + '|' + key(v)) || R().nuevoId(v.clase), prev = EMP[id];
+    const rec = { ...(prev || { activo: true }), ...v, ...(asig ? { obra: V.O?.nombre } : {}), t: Date.now(), autor: R().usuario };
+    await R().ePut(id, rec); EMP[id] = rec; ya.set(v.clase + '|' + key(v), id); prev ? act++ : nuevos++;
+  }
+  $('mImp').hidden = true; pintar();
+  R().avisar([nuevos && `${nuevos} nuevo${nuevos === 1 ? '' : 's'}`, act && `${act} actualizado${act === 1 ? '' : 's'}`].filter(Boolean).join(', ') || 'Nada para importar'); R().sincronizar(); V.partes?.cargar();
 }
 async function importar() {
   const lin = $('impTxt').value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
@@ -185,6 +221,7 @@ $('trCancelar').addEventListener('click', () => $('mTraer').hidden = true);
 $('peQuitar').addEventListener('click', quitar);
 $('eqImportar').addEventListener('click', abrirImp);
 $('impListo').addEventListener('click', importar);
+$('impArchivo').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importarArchivo(f); });
 $('impCancelar').addEventListener('click', () => $('mImp').hidden = true);
 $('eqLista').addEventListener('click', e => { if (e.target.closest('a.tel')) return; const li = e.target.closest('[data-pe]'); if (li) abrir(li.dataset.pe); });
 $('peGuardar').addEventListener('click', guardar);

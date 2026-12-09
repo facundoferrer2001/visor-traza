@@ -191,3 +191,6 @@ li.pe{align-items:center}
 a.tel{flex:none;width:44px;height:44px;border-radius:22px;background:#e7f5ec;display:flex;align-items:center;justify-content:center;text-decoration:none;font-size:20px}
 .peForm{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.peForm .ancho2{grid-column:1/-1}
 .peForm .lbl:first-child,.peForm .lbl:nth-child(2){grid-column:1/-1}
+.chip.gris{background:#eceff1;color:#52606b}
+label.archivo{display:flex;align-items:center;justify-content:center;text-align:center;margin-top:8px;cursor:pointer}
+b.rojo{color:var(--rojo)}
