@@ -153,7 +153,7 @@ button.link{color:var(--azul);font-size:15px;min-height:44px;padding:0 4px}
 .secbtn{display:flex;align-items:center;gap:6px;margin:10px 0 6px;padding:8px 12px;border-radius:10px;background:#eef1f3;font-size:15px;font-weight:600;align-self:flex-start;min-height:40px;flex:none}
 .secbtn .flecha{color:var(--sub);font-size:13px}
 #mNombre{z-index:2600}
-.selModo{position:fixed;right:10px;top:calc(var(--st) + 60px);z-index:1000;display:flex;align-items:center;justify-content:center}
+.selModo{position:fixed;left:10px;top:calc(var(--st) + 60px);z-index:1000;display:flex;align-items:center;justify-content:center}
 .selModo svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
 .selModo.on svg{fill:#fff}
 .kmlbl.est span{background:rgba(255,255,255,.9);color:#12343b;font-size:11px}
