@@ -139,6 +139,7 @@
     <p class="nota" id="syncEstado"></p>
     <div id="syncConf">
       <label class="lbl">Link de la aplicación web de Apps Script <input id="gasUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="off" autocorrect="off"></label>
+      <label class="lbl">Clave del equipo <input id="gasClave" type="password" placeholder="XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false"></label>
       <button id="btnConectar" class="ancho" type="button">Conectar</button>
     </div>
     <div id="syncOk" hidden>
@@ -199,9 +200,11 @@
       <p class="nota" id="iniSync"></p>
       <div id="iniConf">
         <label class="lbl">Pegá el link de conexión del equipo (termina en /exec) <input id="cargaUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="off" autocorrect="off"></label>
+        <label class="lbl">Clave del equipo <input id="cargaClave" type="password" placeholder="XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false"></label>
         <button id="btnCargaUrl" class="ancho" type="button">Conectar con el equipo</button>
       </div>
       <button id="btnDesconectar" class="ancho sec" type="button" hidden>Desconectar este teléfono</button>
+      <button id="btnBorrarTel" class="ancho sec" type="button">Borrar todos los datos de este teléfono</button>
     </section>
     <p class="nota centro" id="iniVer"></p>
   </div>

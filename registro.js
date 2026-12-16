@@ -269,8 +269,14 @@ async function estadoRespaldo() {
 let sincronizando = false;
 const marcaT = r => r.tMod || r.t || 0;
 async function post(url, body) {
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' });
-  const j = await r.json(); if (!j.ok) throw new Error(j.error || 'error del servidor'); return j;
+  const clave = body.clave ?? await V.dbGet('kv', 'gasClave');
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...body, clave }), redirect: 'follow' });
+  const j = await r.json();
+  if (j.error === 'clave') { // clave incorrecta o cambiada: se desconecta para volver a pedirla (lo cargado queda en el teléfono)
+    if (body.clave == null) { await V.dbDel('kv', 'gasUrl'); await V.dbDel('kv', 'gasClave'); V.onInicio?.('La clave del equipo cambió o falta. Volvé a conectar con el link y la clave nueva.'); }
+    throw new Error('la clave del equipo no es correcta');
+  }
+  if (!j.ok) throw new Error(j.error || 'error del servidor'); return j;
 }
 async function pendientes() {
   const out = [];
@@ -373,13 +379,19 @@ async function estadoSync(msg) {
   el.textContent = (pend.length + bor.length ? `${pend.length + bor.length} registros sin subir. ` : 'Todo sincronizado. ') + (t ? 'Última vez: ' + fHora(t) : '');
 }
 async function conectar() {
-  const url = $('gasUrl').value.trim();
+  const url = $('gasUrl').value.trim(), clave = $('gasClave').value.trim();
   if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) { estadoSync('El link tiene que ser el de la aplicación web, terminado en /exec.'); return; }
+  if (!clave) { estadoSync('Falta la clave del equipo.'); return; }
   estadoSync('Probando conexión…');
-  try { const j = await post(url, { tipo: 'ping', obra: V.O?.nombre || 'Obra' }); await V.dbPut('kv', 'gasUrl', url); $('gasUrl').value = ''; avisar('Conectado a tu Google Drive'); if (j.carpeta) $('syncCarpeta').href = j.carpeta; await V.dbPut('kv', 'gasCarpeta', j.carpeta); sincronizar(true); }
+  try { const j = await post(url, { tipo: 'ping', obra: V.O?.nombre || 'Obra', clave }); await V.dbPut('kv', 'gasUrl', url); await V.dbPut('kv', 'gasClave', clave); $('gasUrl').value = ''; $('gasClave').value = ''; avisar('Conectado a tu Google Drive'); if (j.carpeta) $('syncCarpeta').href = j.carpeta; await V.dbPut('kv', 'gasCarpeta', j.carpeta); sincronizar(true); }
   catch (e) { estadoSync('No se pudo conectar: ' + e.message); }
 }
-async function desconectar() { await V.dbDel('kv', 'gasUrl'); estadoSync(); V.onInicio?.(); }
+async function desconectar() { await V.dbDel('kv', 'gasUrl'); await V.dbDel('kv', 'gasClave'); estadoSync(); V.onInicio?.(); }
+async function borrarTelefono() { // borra todo lo guardado en este teléfono: obras, registros, fotos, link y clave
+  const [p, b] = await pendientes().catch(() => [[], []]); const n = p.length + b.length;
+  if (!confirm((n ? `Hay ${n} registros que todavía no se subieron y se van a perder.\n\n` : '') + 'Se borran de este teléfono las obras, registros, fotos, el link y la clave del equipo. Lo que ya está en Google Drive no se toca. ¿Seguir?')) return;
+  await V.borrarTodo(); location.reload();
+}
 
 /* ---------- utilidades ---------- */
 let tAviso;
@@ -398,6 +410,7 @@ setInterval(() => { if (document.visibilityState === 'visible') sincronizar(); }
 $('btnConectar').addEventListener('click', conectar);
 $('btnSync').addEventListener('click', () => sincronizar(true));
 $('btnDesconectar').addEventListener('click', desconectar);
+$('btnBorrarTel').addEventListener('click', borrarTelefono);
 $('formNombre').addEventListener('submit', guardarNombre);
 $('btnCompartirObra').addEventListener('click', compartirObra);
 V.dbGet('kv', 'usuario').then(n => { USUARIO = n || null; V.onUsuario?.(USUARIO); });

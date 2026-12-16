@@ -1,6 +1,6 @@
 /* Bitak (bitácora de obra) — antes Visor de traza (PWA). Datos de proyecto: obra.json generado desde Civil 3D. */
 {
-const VERSION = '0.14.3';
+const VERSION = '0.15.0';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f2 = (v, d = 2) => (v == null || isNaN(v)) ? '—' : v.toFixed(d);
@@ -34,6 +34,11 @@ async function dbPut(st, k, v) { const db = await idb(); await new Promise((res,
 async function dbDel(st, k) { const db = await idb(); await new Promise((res, rej) => { const t = db.transaction(st, 'readwrite'); t.objectStore(st).delete(k); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
 async function dbAll(st) { try { const db = await idb(); return await new Promise(res => { const os = db.transaction(st).objectStore(st); const out = []; const c = os.openCursor(); c.onsuccess = () => { const cur = c.result; if (cur) { out.push([cur.key, cur.value]); cur.continue(); } else res(out); }; c.onerror = () => res(out); }); } catch { return []; } }
 const kvGet = k => dbGet('kv', k);
+async function borrarTodo() { // cierra y borra la base del teléfono y la caché de mapas y de la app
+  try { (await idb()).close(); } catch {} _db = null;
+  await new Promise(res => { const r = indexedDB.deleteDatabase('visor-traza'); r.onsuccess = r.onerror = r.onblocked = () => res(); });
+  try { for (const k of await caches.keys()) await caches.delete(k); } catch {}
+}
 async function kvSet(k, v) { try { await dbPut('kv', k, v); } catch (e) { console.warn(e); } }
 
 /* ---------- carga de datos ---------- */
@@ -653,7 +658,7 @@ $('chkPant').addEventListener('change', async e => { try { if (e.target.checked)
 document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && $('chkPant').checked) { try { wakeLock = await navigator.wakeLock.request('screen'); } catch {} } });
 addEventListener('resize', () => requestAnimationFrame(dibujarActivo));
 
-Object.defineProperties(window.__visor ||= {}, Object.getOwnPropertyDescriptors({ calcular, datosElem, irSeccion, cerrarCajon, guardarObra, abrirObra, kvGet, VERSION, proyectar, posDesdeProg, evPerfil, puntoEje, descElem, offElem, eid, ESTADO, fprog, esc, f2, irA, refrescarElems, dbGet, dbPut, dbDel, dbAll, dibujarActivo,
+Object.defineProperties(window.__visor ||= {}, Object.getOwnPropertyDescriptors({ borrarTodo, calcular, datosElem, irSeccion, cerrarCajon, guardarObra, abrirObra, kvGet, VERSION, proyectar, posDesdeProg, evPerfil, puntoEje, descElem, offElem, eid, ESTADO, fprog, esc, f2, irA, refrescarElems, dbGet, dbPut, dbDel, dbAll, dibujarActivo,
   grilla: (k, s, o) => grilla(G[k], s, o), get O() { return O; }, get map() { return map; }, get toLL() { return toLL; }, get ultimo() { return ultimo; }, get gps() { return estado.gps; }, get sim() { return estado.sim; } }));
 iniciar();
 }

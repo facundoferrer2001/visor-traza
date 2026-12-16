@@ -16,7 +16,7 @@ async function pintar(msg) {
   const url = await V.dbGet('kv', 'gasUrl');
   $('iniConf').hidden = !!url; $('btnDesconectar').hidden = !url;
   $('iniEquipo').textContent = url ? 'Conectado al equipo' : 'Sin conectar: los registros quedan solo en este teléfono';
-  $('iniSync').textContent = url ? 'Los registros, fotos y partes se comparten con el equipo.' : 'Con el link que te pasó quien administra la obra, ves las obras del equipo y compartís lo que cargás.';
+  $('iniSync').textContent = url ? 'Los registros, fotos y partes se comparten con el equipo.' : 'Con el link y la clave que te pasó quien administra la obra, ves las obras del equipo y compartís lo que cargás.';
   const locales = ((await V.dbGet('kv', 'obras')) || []).sort((a, b) => (b.t || 0) - (a.t || 0));
   const activa = V.O?.nombre;
   let h = locales.map(o => `<button type="button" class="obra${o.nombre === activa ? ' activa' : ''}" data-local="${esc(o.nombre)}">
@@ -34,12 +34,13 @@ async function buscarEquipo(url) {
   catch { equipo = []; }
 }
 async function conectar() {
-  const url = $('cargaUrl').value.trim();
+  const url = $('cargaUrl').value.trim(), clave = $('cargaClave').value.trim();
   if (!URL_OK.test(url)) { pintar('El link tiene que terminar en /exec. Pedíselo a quien administra la obra.'); return; }
+  if (!clave) { pintar('Falta la clave del equipo. Pedísela a quien administra la obra.'); return; }
   $('iniMsg').textContent = 'Conectando…';
   try {
-    equipo = (await V.reg.post(url, { tipo: 'obras' })).obras || [];
-    await V.dbPut('kv', 'gasUrl', url); $('cargaUrl').value = '';
+    equipo = (await V.reg.post(url, { tipo: 'obras', clave })).obras || [];
+    await V.dbPut('kv', 'gasUrl', url); await V.dbPut('kv', 'gasClave', clave); $('cargaUrl').value = ''; $('cargaClave').value = '';
     pintar(equipo.length ? 'Conectado. Elegí la obra.' : 'Conectado. Todavía no hay obras compartidas en ese Drive.');
   } catch (e) { pintar('No se pudo conectar: ' + e.message); }
 }

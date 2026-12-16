@@ -4,6 +4,11 @@
  * Guarda todo en tu Drive, en la carpeta "Visor de Traza / <obra>":
  *   - una planilla "Registro de obra" con pestañas Estados, Observaciones y Lluvias
  *   - una carpeta "Fotos" con las fotos
+ *
+ * Seguridad: cada pedido tiene que traer la clave del equipo. La clave se crea
+ * ejecutando crearClave() desde el editor y queda guardada en las propiedades del
+ * script (no en el código). Para cambiarla, volvé a ejecutar crearClave():
+ * la anterior deja de funcionar y hay que pasarle la nueva al equipo.
  */
 const RAIZ = 'Visor de Traza';
 const HOJAS = {
@@ -20,18 +25,32 @@ const HOJAS = {
 };
 
 function doGet() {
-  return json({ ok: true, app: 'visor-traza', version: 4 });
+  return json({ ok: true });
 }
 
+const limpiarClave = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+function claveOk(c) {
+  const k = PropertiesService.getScriptProperties().getProperty('CLAVE');
+  if (!k) return false; // sin clave configurada no atiende a nadie
+  const a = limpiarClave(c), b = limpiarClave(k);
+  if (a.length !== b.length) return false;
+  let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+function nombreObraOk(n) { return typeof n === 'string' && n.length > 0 && n.length <= 80 && !/[\u0000-\u001f\/\\]/.test(n); }
+
 function doPost(e) {
+  let req;
+  try { req = JSON.parse(e.postData.contents); } catch (err) { return json({ ok: false, error: 'pedido inválido' }); }
+  if (!claveOk(req.clave)) { Utilities.sleep(1000); return json({ ok: false, error: 'clave' }); }
+  if (req.tipo !== 'obras' && !nombreObraOk(req.obra || 'Obra')) return json({ ok: false, error: 'nombre de obra inválido' });
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    const req = JSON.parse(e.postData.contents);
     if (req.tipo === 'obras') return json({ ok: true, obras: listarObras() });
     const obra = carpetaObra(req.obra || 'Obra');
     if (req.tipo === 'obra-get') { const it = obra.getFilesByName('obra.json'); if (!it.hasNext()) return json({ ok: false, error: 'esa obra no tiene datos cargados' }); return json({ ok: true, obra: it.next().getBlob().getDataAsString('UTF-8') }); }
-    if (req.tipo === 'obra-put') { const it = obra.getFilesByName('obra.json'); if (it.hasNext()) it.next().setContent(req.contenido); else obra.createFile('obra.json', req.contenido, 'application/json'); return json({ ok: true }); }
+    if (req.tipo === 'obra-put') { const it = obra.getFilesByName('obra.json'); if (it.hasNext()) { const f = it.next(); f.makeCopy('obra ' + Utilities.formatDate(new Date(), 'America/Argentina/Buenos_Aires', 'yyyy-MM-dd HHmm') + '.json', subcarpeta(obra, 'Copias de obra.json')); f.setContent(req.contenido); } else obra.createFile('obra.json', req.contenido, 'application/json'); return json({ ok: true }); }
     if (req.tipo === 'foto-get') { const it = subcarpeta(obra, 'Fotos').getFilesByName(req.id + '.jpg'); if (!it.hasNext()) return json({ ok: false, error: 'foto no encontrada' }); return json({ ok: true, b64: Utilities.base64Encode(it.next().getBlob().getBytes()) }); }
     if (req.tipo === 'ping') return json({ ok: true, carpeta: obra.getUrl() });
     if (req.tipo === 'foto') return json(guardarFoto(obra, req));
@@ -147,6 +166,16 @@ function filaObs(r) {
   const d = r.data, p = d.pos || {};
   const lado = p.off == null ? '' : Math.abs(p.off) < 0.3 ? 'eje' : (p.off > 0 ? 'izq.' : 'der.');
   return [r.id, d.fecha, d.cat, progresiva(p.s), lado, p.off == null ? '' : Math.abs(p.off).toFixed(1), d.texto, p.lat || '', p.lon || '', p.acc ? Math.round(p.acc) : '', (d.fotosUrl || []).join('\n'), new Date(d.t), new Date(), d.autor || '', JSON.stringify(d.rec || {})];
+}
+
+/** Ejecutalo desde el editor para crear (o cambiar) la clave del equipo. La clave aparece en el registro de ejecución. */
+function crearClave() {
+  const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sin letras que se confunden (I, O, 0, 1)
+  const b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid() + Date.now());
+  let c = ''; for (let i = 0; i < 16; i++) c += L[(b[i] + 256) % 32];
+  c = c.match(/.{4}/g).join('-');
+  PropertiesService.getScriptProperties().setProperty('CLAVE', c);
+  Logger.log('Clave del equipo: ' + c + '  (pasala a cada integrante; la anterior ya no sirve)');
 }
 
 /** Ejecutalo una vez desde el editor para darle permisos a Drive y Sheets. */
